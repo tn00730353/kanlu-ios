@@ -33,10 +33,11 @@ jobs:
       - name: 編譯 App
         run: |
           brew install xcodegen
-          cd iosApp && xcodegen generate
+          cd iosApp && xcodegen generate && mkdir -p build
           xcodebuild -project Kanlu.xcodeproj -scheme Kanlu -configuration Release -sdk iphonesimulator -arch arm64 -derivedDataPath build/sim \
-            CODE_SIGNING_ALLOWED=NO build | grep -E "error:|warning: .*(deprecated|never)|BUILD" | sort -u
-          test -d build/sim/Build/Products/Release-iphonesimulator/Kualo.app
+            CODE_SIGNING_ALLOWED=NO build > build/log.txt 2>&1 && ok=1 || ok=0
+          grep -E "error:|warning: .*(deprecated|never|unused|will never)" build/log.txt | sort -u | head -80
+          test $ok = 1
       - name: 截圖
         run: bash scripts/shots.sh iosApp/build/sim/Build/Products/Release-iphonesimulator/Kualo.app shots
       - uses: actions/upload-artifact@v4

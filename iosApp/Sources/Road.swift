@@ -148,17 +148,25 @@ private struct RoadPainter {
         let banned = drive.moto && (drive.place?.rule == .banned || drive.place?.rule == .smallBanned)
         let closed = drive.moto && !banned ? lanes.indices.filter { lanes[$0].motoBanned || lanes[$0].busOnly } : []
         let dim = banned || !closed.isEmpty
+        let whole: (CGFloat, CGFloat) = (-1.1, rim + (rim < 1 ? 0.03 : 0.1))
+        let shut: [(CGFloat, CGFloat)] = banned ? [whole] : closed.map { (cut[$0], cut[$0 + 1]) }
         if dim {
             c.drawLayer { layer in
                 marks(&layer, w)
                 layer.blendMode = .destinationOut
-                for (left, right) in banned ? [(-1.1, rim + (rim < 1 ? 0.03 : 0.1))] : closed.map({ (cut[$0], cut[$0 + 1]) }) {
+                for (left, right) in shut {
                     layer.fill(strip(left, right, from: 0), with: .color(.black.opacity(0.72)))
                 }
             }
         } else { marks(&c, w) }
         pavement(&c, w)
         words(&c, dim)
+    }
+
+    /// 第 i 段虛線在路面上的位置
+    private func part(_ i: Int, _ more: CGFloat) -> CGFloat {
+        let at: CGFloat = (CGFloat(i) + travel + more) / CGFloat(Self.dashes)
+        return min(max(at, 0), 1)
     }
 
     /// 行進時兩側的光一段段往車子流過來；沒有車道資料的路也看得出在動
@@ -168,7 +176,7 @@ private struct RoadPainter {
         for side in [-1, rim] {
             c.fill(bar(side, 0, 1) { _ in w * 0.006 }, with: light(1 - 0.65 * moving))
             for i in -1..<Self.dashes {
-                let a = min(max((CGFloat(i) + travel) / CGFloat(Self.dashes), 0), 1), b = min(max((CGFloat(i) + travel + 0.5) / CGFloat(Self.dashes), 0), 1)
+                let a = part(i, 0), b = part(i, 0.5)
                 if b > a { c.fill(bar(side, a, b) { w * (0.004 + 0.006 * $0) }, with: light(moving)) }
             }
         }
@@ -179,7 +187,7 @@ private struct RoadPainter {
         guard drive.meters > 0 else { return }
         let t = min(max(1 - CGFloat(drive.meters) / 1000, 0.3), 0.93)
         let from = CGPoint(x: shape.x(-0.96, t), y: shape.y(t)), to = CGPoint(x: shape.x(rim - 0.04, t), y: shape.y(t))
-        for (wide, k) in [(0.03, 0.19), (0.016, 0.38), (0.006, 1.0)] {
+        for (wide, k) in [(0.03, 0.19), (0.016, 0.38), (0.006, 1.0)] as [(CGFloat, Double)] {
             let full = drive.tone.opacity(k), soft = drive.tone.opacity(lanes.isEmpty ? k : k / 3)
             let shade = GraphicsContext.Shading.linearGradient(Gradient(stops: [.init(color: full, location: 0), .init(color: soft, location: 0.16), .init(color: soft, location: 0.84), .init(color: full, location: 1)]), startPoint: from, endPoint: to)
             c.stroke(Path { $0.move(to: from); $0.addLine(to: to) }, with: shade, style: StrokeStyle(lineWidth: w * wide * (0.4 + 0.6 * t), lineCap: .round))
@@ -189,10 +197,13 @@ private struct RoadPainter {
     /// 實線不能斷，用明暗起伏表現前進
     private func solid(_ c: inout GraphicsContext, _ lane: CGFloat, _ color: Color, _ w: CGFloat) {
         let moving = min(pace / 20, 1)
-        let stops = (0...24).map { i -> Gradient.Stop in
-            let t = 0.15 + 0.85 * CGFloat(i) / 24
-            let wave = 0.5 + 0.5 * cos(2 * .pi * (t * CGFloat(Self.dashes) - travel))
-            return .init(color: color.opacity(1 - 0.25 * moving * wave), location: pow(t, 1.9))
+        var stops: [Gradient.Stop] = []
+        for i in 0...24 {
+            let t: CGFloat = 0.15 + 0.85 * CGFloat(i) / 24
+            let turn: CGFloat = t * CGFloat(Self.dashes) - travel
+            let wave: CGFloat = 0.5 + 0.5 * CoreGraphics.cos(turn * 2 * CGFloat.pi)
+            let k = Double(1 - 0.25 * moving * wave)
+            stops.append(Gradient.Stop(color: color.opacity(k), location: CoreGraphics.pow(t, 1.9)))
         }
         c.fill(bar(lane, 0.15, 1) { w * (0.001 + 0.006 * $0) }, with: .linearGradient(Gradient(stops: stops), startPoint: CGPoint(x: 0, y: shape.top), endPoint: CGPoint(x: 0, y: shape.bottom)))
     }
@@ -230,10 +241,9 @@ private struct RoadPainter {
         }
         if place.curb == .red { solid(&c, rim - 0.04, Hud.sign, w) } else if place.curb == .yellow { solid(&c, rim - 0.04, Self.yellow, w) }
         for i in -1..<Self.dashes {
-            let n = CGFloat(Self.dashes)
-            let a = min(max((CGFloat(i) + travel) / n, 0), 1), b = min(max((CGFloat(i) + travel + 0.4) / n, 0), 1)
+            let a = part(i, 0), b = part(i, 0.4)
             guard b > a else { continue }
-            let shade = sin(.pi * (a + b) / 2)
+            let shade = Double(CoreGraphics.sin(CGFloat.pi * (a + b) / 2))
             let wide = { (_: CGFloat) in w * (0.002 + 0.007 * b) }
             if let seam, place.center == .dashed { c.fill(bar(seam, a, b, wide), with: .color(Self.yellow.opacity(0.88 * shade))) }
             for (at, kind) in zip(edges, kinds) where kind != .solid && kind != .line { c.fill(bar(at, a, b, wide), with: .color(.white.opacity(0.69 * shade))) }
@@ -261,7 +271,8 @@ private struct RoadPainter {
             let far = near - 0.13
             if far > 0 {
                 for i in 0..<11 {
-                    let a = -0.97 + (rim + 0.94) * (CGFloat(i) + 0.22) / 11, b = -0.97 + (rim + 0.94) * (CGFloat(i) + 0.78) / 11
+                    let step: CGFloat = (rim + 0.94) / 11
+                    let a: CGFloat = -0.97 + step * (CGFloat(i) + 0.22), b: CGFloat = -0.97 + step * (CGFloat(i) + 0.78)
                     c.fill(shape.quad(a, b, far, near), with: .color(.white.opacity(0.9)))
                 }
             }
@@ -284,7 +295,7 @@ private struct RoadPainter {
             let t = (CGFloat(i) + drift) / CGFloat(slabs)
             guard t >= 0.12 else { continue }
             let line = Path { $0.move(to: CGPoint(x: shape.x(rim + 0.035, t), y: shape.y(t))); $0.addLine(to: CGPoint(x: shape.x(1, t), y: shape.y(t))) }
-            c.stroke(line, with: .color(.black.opacity(0.56 * t)), lineWidth: w * (0.001 + 0.003 * t))
+            c.stroke(line, with: .color(Color.black.opacity(Double(0.56 * t))), lineWidth: w * (0.001 + 0.003 * t))
         }
     }
 
