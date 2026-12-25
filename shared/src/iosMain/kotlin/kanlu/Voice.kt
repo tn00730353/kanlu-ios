@@ -5,6 +5,7 @@ package kanlu
 import kotlinx.cinterop.*
 import platform.AVFAudio.*
 import platform.Foundation.*
+import platform.darwin.*
 import kotlin.math.abs
 import kotlin.math.pow
 
@@ -34,6 +35,10 @@ class Voice : Speech {
     private val queue = ArrayDeque<Item>()
     private val clips = ArrayDeque<String>()
     private var active = false
+    /** 這次播報有請其他 App 讓開；倒數提示音不必 */
+    private var ducking = false
+    /** 正在播的這一則只是倒數提示音 */
+    private var gentle = false
     private var playing = false
     /** 停止或換下一段後，舊的播完通知作廢 */
     private var ticket = 0
@@ -41,6 +46,26 @@ class Voice : Speech {
     init {
         engine.attachNode(node)
         engine.attachNode(tempo)
+        val center = NSNotificationCenter.defaultCenter
+        // 來電、鬧鐘：停下來，結束後等下一次播報
+        center.addObserverForName(AVAudioSessionInterruptionNotification, null, NSOperationQueue.mainQueue) { n ->
+            val began = (n?.userInfo?.get(AVAudioSessionInterruptionTypeKey) as? NSNumber)?.unsignedIntegerValue == AVAudioSessionInterruptionTypeBegan
+            if (began) {
+                Diary.note("聲音被中斷")
+                stop()
+            }
+        }
+        // 接上或拔掉耳機、車機時系統會停掉播放，換下一段
+        center.addObserverForName(AVAudioEngineConfigurationChangeNotification, engine, NSOperationQueue.mainQueue) { _ -> if (playing) skip() }
+    }
+
+    /** 放棄正在播的這一段，重新接好再播下一段 */
+    private fun skip() {
+        ticket++
+        node.stop()
+        engine.stop()
+        format = null
+        next()
     }
 
     override fun play(cue: Cue, test: Boolean) {
@@ -75,6 +100,8 @@ class Voice : Speech {
                 val item = queue.removeFirstOrNull() ?: return rest()
                 val waited = uptime() - item.at
                 if (waited > STALE_MS) continue
+                gentle = item.cue.quiet
+                if (Options.bluetoothLead == 1 && !active && !gentle) clips += "silence"
                 clips.addAll(if (waited > DISTANCE_STALE_MS) item.cue.clips.filter { !it.startsWith("dist_") } else item.cue.clips)
             }
             // 通話中拿不到音訊，這時不插話
@@ -108,6 +135,14 @@ class Voice : Speech {
         val mine = ++ticket
         node.scheduleBuffer(buffer, null, 0u, AVAudioPlayerNodeCompletionDataPlayedBack) { _ -> onMain { if (mine == ticket) next() } }
         node.play()
+        // 系統沒有通知播完時，過了長度還沒換下一段就自己換
+        val seconds = buffer.frameLength.toDouble() / source.processingFormat.sampleRate / tempo.rate + 1.5
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (seconds * 1e9).toLong()), dispatch_get_main_queue()) {
+            if (mine == ticket && playing) {
+                Diary.note("播放沒有結束：$clip")
+                skip()
+            }
+        }
         return true
     }
 
@@ -131,16 +166,26 @@ class Voice : Speech {
     }
 
     private fun wake(): Boolean {
-        if (active) return true
-        val options = AVAudioSessionCategoryOptionMixWithOthers or if (Options.music == 0) AVAudioSessionCategoryOptionDuckOthers else 0u
-        session.setCategory(AVAudioSessionCategoryPlayback, AVAudioSessionModeVoicePrompt, if (Options.music == 1) 0u else options, null)
-        active = session.setActive(true, null)
+        val duck = !gentle && Options.music != 2
+        if (active && (ducking || !duck)) return true
+        ducking = duck
+        val mix = AVAudioSessionCategoryOptionMixWithOthers
+        val lower = mix or AVAudioSessionCategoryOptionDuckOthers
+        active = open(if (!duck) mix else if (Options.music == 1) 0u else lower)
+        // 在背景時系統不一定准許暫停別人的音樂，改為降低音量
+        if (!active && duck && Options.music == 1) active = open(lower)
         return active
+    }
+
+    private fun open(options: ULong): Boolean {
+        session.setCategory(AVAudioSessionCategoryPlayback, AVAudioSessionModeVoicePrompt, options, null)
+        return session.setActive(true, null)
     }
 
     private fun rest() {
         if (!active) return
         active = false
+        ducking = false
         engine.stop()
         session.setActive(false, AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation, null)
     }

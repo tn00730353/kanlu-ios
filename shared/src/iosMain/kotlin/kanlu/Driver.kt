@@ -20,6 +20,14 @@ class Driver(private val changed: () -> Unit) {
     var problem = ""
         private set
 
+    private val granted get() = location.authorizationStatus == kCLAuthorizationStatusAuthorizedAlways || location.authorizationStatus == kCLAuthorizationStatusAuthorizedWhenInUse
+    /** 背景也能開始偵測，「捷徑」自動化才不用跳出畫面 */
+    val always get() = location.authorizationStatus == kCLAuthorizationStatusAuthorizedAlways
+    val denied get() = location.authorizationStatus == kCLAuthorizationStatusDenied || location.authorizationStatus == kCLAuthorizationStatusRestricted
+    val precise get() = location.accuracyAuthorization == CLAccuracyAuthorization.CLAccuracyAuthorizationFullAccuracy
+    /** 權限頁顯示的現況 */
+    val access get() = if (always) "一律允許" else if (granted) "使用 App 期間" else if (denied) "未允許" else "尚未設定"
+
     init {
         location.delegate = listener
         location.desiredAccuracy = kCLLocationAccuracyBestForNavigation
@@ -38,15 +46,21 @@ class Driver(private val changed: () -> Unit) {
                 location.requestWhenInUseAuthorization()
             }
             kCLAuthorizationStatusAuthorizedAlways, kCLAuthorizationStatusAuthorizedWhenInUse -> begin()
-            else -> problem = "請到「設定」允許看路使用定位"
+            else -> Unit
         }
-        if (location.accuracyAuthorization != CLAccuracyAuthorization.CLAccuracyAuthorizationFullAccuracy && location.authorizationStatus != kCLAuthorizationStatusNotDetermined) problem = "請到「設定」打開「精確位置」"
+        check()
         changed()
     }
 
+    private fun check() {
+        problem = if (denied) "未允許定位" else if (granted && !precise) "未開啟精確位置" else ""
+    }
+
+    /** 第一次詢問只能選「使用期間」，之後才能再要求「一律允許」 */
+    fun askAlways() = if (location.authorizationStatus == kCLAuthorizationStatusNotDetermined) location.requestWhenInUseAuthorization() else location.requestAlwaysAuthorization()
+
     private fun begin() {
         if (engine.running) return
-        problem = ""
         engine.start()
         // 切到 Google Maps 或鎖定螢幕後繼續偵測
         location.allowsBackgroundLocationUpdates = true
@@ -77,12 +91,19 @@ class Driver(private val changed: () -> Unit) {
     }
 
     /** 回到前景時檢查更新 */
-    fun resume() = data.refresh()
+    fun resume() {
+        check()
+        data.refresh()
+    }
 
-    fun sample(tone: Tone) = voice.play(Cue(tone.sample), true)
+    /** 試聽 */
+    fun listen(clips: List<String>) = voice.play(Cue(clips), true)
 
-    /** 試聽目前的聲音與音量 */
-    fun sampleVoice() = voice.play(Cue(listOf("sfx_detect", "dist_500", "fixed_50")), true)
+    fun setMoto(on: Boolean) {
+        Options.moto = on
+        listen(listOf(if (on) "moto_mode" else "car_mode"))
+        changed()
+    }
 
     private inner class Listener : NSObject(), CLLocationManagerDelegateProtocol {
         var wanted = false
@@ -91,6 +112,9 @@ class Driver(private val changed: () -> Unit) {
             if (wanted && manager.authorizationStatus != kCLAuthorizationStatusNotDetermined) {
                 wanted = false
                 start()
+            } else {
+                check()
+                changed()
             }
         }
 

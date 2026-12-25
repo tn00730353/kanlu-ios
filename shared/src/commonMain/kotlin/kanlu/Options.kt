@@ -2,6 +2,19 @@ package kanlu
 
 import kotlin.reflect.KProperty
 
+/** 機車模式的圖案與車色；同一款車的各種車色名稱相同，畫面上用色點選。[tone] 為行駛頁風的顏色 */
+enum class Ride(val label: String, val icon: String, val tone: Int) {
+    PLAIN("一般機車", "mode_moto", 0xDBEBF2),
+    PULSE_1("Pulse Ultra", "ride_pulse_1", 0xD3DDE6),
+    PULSE_2("Pulse Ultra", "ride_pulse_2", 0x8FA0AE),
+    PULSE_3("Pulse Ultra", "ride_pulse_3", 0xFFFFFF),
+    LX("LX125", "ride_lx", 0xB4CDD6);
+
+    companion object {
+        fun at(i: Int) = entries.getOrElse(i) { PLAIN }
+    }
+}
+
 /** 使用者設定；修改後立即生效 */
 object Options {
     private class Number(private val key: String, private val default: Int) {
@@ -29,8 +42,10 @@ object Options {
     var bluetoothLead by Number("bluetoothLead", 0)
     /** 1 表示行駛頁的風隨車速流動 */
     var wind by Number("wind", 1)
-    /** 平常的風是什麼顏色：0 銀、1 藍、2 綠、3 紫 */
+    /** 平常的風是什麼顏色：0 到 3 為固定的顏色、4 為愛車的車色 */
     var windColor by Number("windColor", 0)
+    /** 愛車，順序同 Ride */
+    var ride by Number("ride", 0)
     /** 玻璃：0 通透、1 標準、2 霧面 */
     var glass by Number("glass", 0)
     /** 動態島與鎖定畫面：0 關閉、1 顯示、2 接近測速點時自動展開 */
@@ -38,7 +53,7 @@ object Options {
 
     /** 恢復所有調整項目；標記的測速點與下載的圖資保留 */
     fun reset() {
-        Store.clear(setOf("marked", "roadsFile"))
+        Store.clear(setOf("marked", "muted", "roadsFile"))
         cached = null
     }
 
@@ -77,6 +92,37 @@ object Options {
             Store.set("${k}_cap", v.cap)
             cached = null
         }
+
+    private inline fun edit(change: AlertOptions.() -> AlertOptions) {
+        alerts = alerts.change()
+    }
+
+    // 畫面逐項調整用
+    var detail
+        get() = alerts.detail.ordinal
+        set(v) = edit { copy(detail = Detail.entries[v]) }
+    var tolerance
+        get() = alerts.tolerance
+        set(v) = edit { copy(tolerance = v) }
+    var overRepeat
+        get() = alerts.overRepeat
+        set(v) = edit { copy(overRepeat = v) }
+    var beep
+        get() = alerts.beep
+        set(v) = edit { copy(beep = v) }
+    var pass
+        get() = alerts.pass
+        set(v) = edit { copy(pass = v) }
+    var saySpeed
+        get() = alerts.saySpeed
+        set(v) = edit { copy(saySpeed = v) }
+    var sectionReport
+        get() = alerts.sectionReport
+        set(v) = edit { copy(sectionReport = v) }
+    var cap
+        get() = alerts.cap
+        set(v) = edit { copy(cap = v) }
+    val stages get() = alerts.stages.sortedDescending()
 
     fun toggleStage(meters: Int) {
         val now = alerts

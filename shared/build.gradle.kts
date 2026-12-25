@@ -2,8 +2,8 @@ plugins { kotlin("multiplatform") version "2.2.20" }
 
 kotlin {
     jvm()
-    iosArm64 {
-        binaries.framework {
+    listOf(iosArm64(), iosSimulatorArm64()).forEach {
+        it.binaries.framework {
             baseName = "Kanlu"
             isStatic = true
         }
@@ -11,7 +11,7 @@ kotlin {
     compilerOptions { freeCompilerArgs.add("-Xexpect-actual-classes") }
     sourceSets {
         jvmTest.dependencies { implementation("junit:junit:4.13.2") }
-        iosMain { languageSettings.optIn("kotlinx.cinterop.ExperimentalForeignApi") }
+        matching { it.name.startsWith("ios") }.configureEach { languageSettings.optIn("kotlinx.cinterop.ExperimentalForeignApi") }
     }
 }
 

@@ -4,30 +4,33 @@ options:
   deploymentTarget: { iOS: "26.0" }
 settings:
   base:
-    MARKETING_VERSION: "0.1.0"
-    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "2"
     SWIFT_VERSION: "5.0"
     TARGETED_DEVICE_FAMILY: "1"
     CODE_SIGN_STYLE: Automatic
-    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
 targets:
   Kanlu:
     type: application
     platform: iOS
     sources:
       - Sources
+      - Shared
       - Icon.xcassets
+      - Fonts
       - { path: Assets, type: folder, buildPhase: resources }
     dependencies:
-      - { framework: ../shared/build/bin/iosArm64/releaseFramework/Kanlu.framework, embed: false }
       - { sdk: libz.tbd }
+      - { target: KualoWidget }
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.dylan.kualo.ios
         PRODUCT_NAME: Kualo
-        SUPPORTED_PLATFORMS: iphoneos
-        FRAMEWORK_SEARCH_PATHS: $(SRCROOT)/../shared/build/bin/iosArm64/releaseFramework
-        OTHER_LDFLAGS: $(inherited) -ObjC
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        "FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]": $(SRCROOT)/../shared/build/bin/iosArm64/releaseFramework
+        "FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]": $(SRCROOT)/../shared/build/bin/iosSimulatorArm64/releaseFramework
+        "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
+        OTHER_LDFLAGS: $(inherited) -ObjC -framework Kanlu
     info:
       path: build/Info.plist
       properties:
@@ -35,7 +38,37 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDevelopmentRegion: zh-Hant
-        UILaunchScreen: { UIColorName: "" }
+        UILaunchScreen: { UIColorName: Launch }
+        UIUserInterfaceStyle: Dark
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIBackgroundModes: [location, audio]
+        UIAppFonts: [saira-light.ttf, saira-medium.ttf]
+        NSSupportsLiveActivities: true
+        NSSupportsLiveActivitiesFrequentUpdates: true
+        CADisableMinimumFrameDurationOnPhone: true
         NSLocationWhenInUseUsageDescription: 用來比對前方的測速點與目前道路。位置只在手機內使用，不會上傳。
+        NSLocationAlwaysAndWhenInUseUsageDescription: 讓「捷徑」在打開地圖時就能在背景開始偵測。位置只在手機內使用，不會上傳。
+  KualoWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Widget
+      - Shared
+      - Icon.xcassets
+      - Fonts
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.dylan.kualo.ios.live
+        PRODUCT_NAME: KualoLive
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) WIDGET
+        SKIP_INSTALL: YES
+        "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
+    info:
+      path: build/Widget.plist
+      properties:
+        CFBundleDisplayName: 看路
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: zh-Hant
+        UIAppFonts: [saira-light.ttf, saira-medium.ttf]
+        NSExtension: { NSExtensionPointIdentifier: com.apple.widgetkit-extension }

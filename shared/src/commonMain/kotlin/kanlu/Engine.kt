@@ -185,7 +185,7 @@ class Engine(val data: MapData, private val speech: Speech, private val clock: (
         return joined
     }
 
-    private fun wanted(camera: SpeedCamera) = Options.isOn(camera.kind) && camera.appliesTo(Options.mode)
+    private fun wanted(camera: SpeedCamera) = Options.isOn(camera.kind) && camera.appliesTo(Options.mode) && !points.isMuted(camera)
 
     /** 沿目前這條路往前會遇到的測速點，由近到遠。畫面需要時才算 */
     fun ahead(): List<SpeedCameras.Match> {

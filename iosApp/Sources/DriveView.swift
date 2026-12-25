@@ -2,305 +2,275 @@ import Kanlu
 import SwiftUI
 
 struct DriveView: View {
+    static let tones: [UInt32] = [0xDBEBF2, 0x9FD4FF, 0x9EE6C4, 0xC3B6FF]
     @EnvironmentObject private var model: Model
+    @Environment(\.scenePhase) private var phase
+    @State private var stage = CGRect.zero
 
     var body: some View {
-        let engine = model.engine
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 14) {
-                    Dial(speed: engine.speed?.intValue, limit: Int(engine.shownLimit), slow: Int(engine.shownSlow), over: engine.over, top: Int(model.settings.dialMax))
-                    if !model.app.problem.isEmpty { Problem(text: model.app.problem) }
-                    if let info = engine.info { CameraCard(info: info, next: engine.following) }
-                    if engine.running { RoadCard(place: engine.place, moto: model.settings.moto) }
-                    Button { model.app.toggle() } label: {
-                        Text(engine.running ? "停止偵測" : "開始偵測").font(.title3.bold()).frame(maxWidth: .infinity).padding(.vertical, 8)
-                    }
-                    .buttonStyle(.glassProminent)
-                    .tint(engine.running ? Color.gray.opacity(0.5) : Color(red: 0.16, green: 0.5, blue: 0.85))
-                    HStack {
-                        Stat(value: engine.trip.kilometers, name: "公里")
-                        Stat(value: engine.trip.time, name: "時間")
-                        Stat(value: engine.trip.averageSpeed > 0 ? "\(engine.trip.averageSpeed)" : "--", name: "平均")
-                        Stat(value: engine.trip.maxSpeed > 0 ? "\(engine.trip.maxSpeed)" : "--", name: "最高")
-                    }
-                    .padding(.vertical, 14)
-                    .glassEffect(.regular, in: .rect(cornerRadius: 26))
-                }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 24)
+        let d = model.drive
+        let asleep = phase == .background || !model.path.isEmpty
+        VStack(spacing: 0) {
+            Header(title: "看路") { if model.settings.voice == 2 { Text("靜音").font(.system(size: 13, weight: .bold)).foregroundStyle(Hud.amber) } }
+            ZStack(alignment: .top) {
+                Color.clear
+                if d.running {
+                    RoadCanvas(drive: d, paused: asleep)
+                    Dial(drive: d)
+                } else { idle.offset(y: RoadShape(size: stage.size).mid - 90) }
             }
-            .background(Night(alarm: engine.over))
-            .navigationTitle("看路")
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) { Text(engine.status).font(.subheadline).foregroundStyle(.secondary).fixedSize() }
-                ToolbarItem(placement: .topBarTrailing) { ModePicker() }
-            }
+            .frame(maxHeight: .infinity)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { stage = $0 }
+            card(d).padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 78)
+        }
+        .background {
+            if !asleep {
+                Wind(speed: Double(d.running ? d.speed ?? 0 : 0), tone: tone(d), shape: RoadShape(size: stage.size), origin: stage.origin, lanes: d.hasLanes, moving: model.settings.wind == 1).ignoresSafeArea()
+            } else { Hud.base.ignoresSafeArea() }
         }
     }
-}
 
-/// 汽車／機車
-struct ModePicker: View {
-    @EnvironmentObject private var model: Model
-
-    var body: some View {
-        Picker("模式", selection: Binding(get: { model.settings.moto }, set: { v in model.touch { model.settings.moto = v } })) {
-            Image(systemName: "car.fill").accessibilityLabel("汽車").tag(false)
-            Image(systemName: "motorcycle.fill").accessibilityLabel("機車").tag(true)
-        }
-        .pickerStyle(.segmented)
-        .frame(width: 130)
+    private func tone(_ d: Drive) -> UInt32 {
+        if d.over { return 0xFF3D38 }
+        if d.near { return 0xFFAD42 }
+        let pick = Int(model.settings.windColor)
+        if pick == 4 { return UInt32(d.moto || !d.running && model.settings.moto ? Ride.companion.at(i: model.settings.ride).tone : 0xDBEBF2) }
+        return Self.tones[min(max(pick, 0), 3)]
     }
-}
 
-private struct Stat: View {
-    let value: String
-    let name: String
-
-    var body: some View {
-        VStack(spacing: 2) {
-            Text(value).font(.title3.bold().monospacedDigit())
-            Text(name).font(.caption).foregroundStyle(.secondary)
+    private var idle: some View {
+        VStack(spacing: 0) {
+            Button { model.app.start() } label: { Text("開始").font(.system(size: 32, weight: .bold)).foregroundStyle(Hud.ink).frame(width: 180, height: 180).background(Hud.white, in: .circle) }
+                .buttonStyle(Press())
+            Text(model.app.problem.isEmpty ? "按下開始偵測測速點" : model.app.problem).font(.system(size: 16)).foregroundStyle(Color(hex: 0xDFE5E8)).padding(.top, 38)
+            if !model.app.problem.isEmpty {
+                Button { openSystem() } label: { Text("前往設定").font(.system(size: 15, weight: .bold)).foregroundStyle(Hud.text).frame(width: 124, height: 44).background(.white.opacity(0.14), in: .capsule) }
+                    .buttonStyle(Press()).padding(.top, 20)
+            }
         }
         .frame(maxWidth: .infinity)
     }
-}
 
-private struct Problem: View {
-    let text: String
-
-    var body: some View {
-        Button { if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) } } label: {
-            Label(text, systemImage: "location.slash").frame(maxWidth: .infinity, alignment: .leading).padding(16)
+    @ViewBuilder private func card(_ d: Drive) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 30, style: .continuous)
+        Group {
+            if d.running {
+                Button { model.path = [.ahead] } label: { Next(drive: d).contentShape(shape) }.buttonStyle(Press()).accessibilityHint("看前方的測速點")
+            } else { Summary() }
         }
-        .buttonStyle(.plain)
-        .glassEffect(.regular.tint(.orange.opacity(0.3)).interactive(), in: .rect(cornerRadius: 26))
+        .padding(.horizontal, 18).padding(.top, 15).padding(.bottom, 13)
+        .frame(maxWidth: .infinity, minHeight: 124, alignment: .leading)
+        .pane(shape)
     }
 }
 
-/// 白底紅圈的速限牌
-struct LimitSign: View {
-    let limit: Int
-    let size: CGFloat
-
-    var body: some View {
-        Circle().fill(.white)
-            .overlay(Circle().strokeBorder(Color(red: 0.86, green: 0.08, blue: 0.16), lineWidth: size * 0.115).padding(size * 0.012))
-            .overlay(Text("\(limit)").font(.system(size: size * (limit > 99 ? 0.36 : 0.46), weight: .heavy)).foregroundStyle(.black))
-            .frame(width: size, height: size)
-            .accessibilityElement()
-            .accessibilityLabel("速限 \(limit)")
-    }
+/// 開啟系統設定裡看路的那一頁
+@MainActor func openSystem() {
+    if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
 }
 
-/// 車速錶。速限以上的刻度為紅色；不知道速限時不畫紅色
-private struct Dial: View {
-    let speed: Int?
-    let limit: Int
-    let slow: Int
-    let over: Bool
-    let top: Int
-
-    private func angle(_ v: Double) -> Double { 150 + min(max(v / Double(top), 0), 1) * 240 }
+/// 沒在偵測時：上次行程或圖資筆數
+private struct Summary: View {
+    @EnvironmentObject private var model: Model
 
     var body: some View {
-        ZStack {
-            Canvas { g, size in
-                let c = CGPoint(x: size.width / 2, y: size.height / 2)
-                let r = min(size.width, size.height) / 2 - 8
-                func point(_ v: Double, _ radius: CGFloat) -> CGPoint {
-                    let a = angle(v) * .pi / 180
-                    return CGPoint(x: c.x + cos(a) * radius, y: c.y + sin(a) * radius)
-                }
-                func arc(_ a: Double, _ b: Double, _ color: Color, _ width: CGFloat) {
-                    var p = Path()
-                    p.addArc(center: c, radius: r, startAngle: .degrees(angle(a)), endAngle: .degrees(angle(b)), clockwise: false)
-                    g.stroke(p, with: .color(color), style: StrokeStyle(lineWidth: width, lineCap: .round))
-                }
-                let end = Double(top)
-                arc(0, end, .white.opacity(0.2), 6)
-                if limit > 0 { arc(Double(limit), end, .red.opacity(0.75), 6) }
-                if let speed { arc(0, Double(speed), over ? .red : Color(argb: Sign.fixed.color), 10) }
-                for v in stride(from: 0, through: top, by: 10) {
-                    let big = v % 20 == 0
-                    var p = Path()
-                    p.move(to: point(Double(v), r - 14))
-                    p.addLine(to: point(Double(v), r - (big ? 28 : 21)))
-                    let red = limit > 0 && v >= limit
-                    g.stroke(p, with: .color(red ? .red : .white.opacity(big ? 0.9 : 0.4)), lineWidth: big ? 3 : 1.5)
-                    if big { g.draw(Text("\(v)").font(.caption.bold()).foregroundStyle(.secondary), at: point(Double(v), r - 44)) }
-                }
-            }
-            VStack(spacing: 0) {
-                Text(speed.map(String.init) ?? "--").font(.system(size: 92, weight: .heavy).monospacedDigit()).foregroundStyle(over ? .red : .white).contentTransition(.numericText())
-                Text("km/h").font(.headline).foregroundStyle(.secondary)
-            }
-        }
-        .frame(height: 300)
-        .overlay(alignment: .bottomTrailing) {
-            HStack(alignment: .bottom, spacing: 6) {
-                if slow > 0 {
-                    VStack(spacing: 3) {
-                        LimitSign(limit: slow, size: 58)
-                        Text("慢車道").font(.caption2.bold())
-                    }
-                }
-                if limit > 0 { LimitSign(limit: limit, size: 78) }
-            }
+        let t = model.engine.trip, data = model.data
+        VStack(alignment: .leading, spacing: 15) {
+            if t.meters > 0 {
+                Stats(items: [(t.kilometers, "上次公里"), (t.time, "時間"), (t.averageSpeed > 0 ? "\(t.averageSpeed)" : "--", "平均"), (t.maxSpeed > 0 ? "\(t.maxSpeed)" : "--", "最高")])
+            } else { Stats(items: zip(data.counts, ["測速照相", "區間", "移動式", "科技執法"]).map { ("\($0)", $1) }) }
+            Text(data.updating ? "測速圖資更新中 \(data.progress)%" : data.cameras.isEmpty ? "測速圖資載入中" : Say.join(["測速圖資 \(Say.day(data.camerasDate))", data.result]))
+                .font(.system(size: 13)).foregroundStyle(Hud.sub).lineLimit(1)
         }
     }
 }
 
-private struct CameraCard: View {
-    let info: CamInfo
-    let next: [SpeedCameras.Match]
+/// 下一處測速點
+private struct Next: View {
+    @EnvironmentObject private var model: Model
+    let drive: Drive
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 14) {
-                Image(systemName: symbol(info.sign)).font(.title2).foregroundStyle(Color(argb: info.sign.color)).frame(width: 46, height: 46)
-                    .background(Color(argb: info.sign.color).opacity(0.16), in: .rect(cornerRadius: 14))
+        let words = say
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 0) {
+                if let sign = words.sign { Image(sign.icon).resizable().scaledToFit().foregroundStyle(drive.tone).frame(width: 34, height: 34).padding(.trailing, 12) }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(info.title).font(.headline)
-                    if !info.limitText.isEmpty { Text(info.limitText).font(.subheadline).foregroundStyle(.secondary) }
+                    Text(words.title).font(.system(size: 18, weight: .bold)).foregroundStyle(Hud.text)
+                    if !words.detail.isEmpty { Text(words.detail).font(.system(size: 14)).foregroundStyle(Hud.sub).lineLimit(2) }
                 }
-                Spacer(minLength: 4)
-                Text(info.distanceText).font(info.distanceMeters > 0 && info.sign.note.isEmpty ? .title.bold().monospacedDigit() : .subheadline.bold()).multilineTextAlignment(.trailing)
-            }
-            if info.distanceMeters > 0 { ProgressView(value: Double(max(0, 1000 - Int(info.distanceMeters))), total: 1000).tint(info.over ? .red : Color(argb: info.sign.color)) }
-            if !info.hint.isEmpty { Text(info.hint).font(.footnote).foregroundStyle(.secondary) }
-            ForEach(Array(next.enumerated()), id: \.offset) { _, m in
-                HStack {
-                    Image(systemName: symbol(m.camera.sign)).foregroundStyle(Color(argb: m.camera.sign.color)).frame(width: 24)
-                    Text(m.camera.sign.title)
-                    Spacer()
-                    Text("\(m.meters / 10 * 10) 公尺").monospacedDigit().foregroundStyle(.secondary)
-                }
-                .font(.subheadline)
-            }
-        }
-        .padding(18)
-        .glassEffect(info.over ? .regular.tint(.red.opacity(0.45)) : .regular, in: .rect(cornerRadius: 28))
-    }
-
-    private func symbol(_ s: Sign) -> String {
-        switch s.icon {
-        case "fixed": "camera.fill"
-        case "tunnel": "road.lanes.curved.right"
-        case "redspeed", "light", "tech_red": "light.beacon.max.fill"
-        case "section": "point.topleft.down.to.point.bottomright.curvepath"
-        case "van": "truck.box.fill"
-        case "road": "road.lanes"
-        case "tech_rail": "train.side.front.car"
-        case "tech_lrt": "tram.fill"
-        case "tech_sidewalk", "tech_ped": "figure.walk"
-        case "tech_park": "parkingsign"
-        case "tech_truck": "truck.box.badge.clock"
-        case "tech_turn": "arrow.turn.up.left"
-        default: "video.fill"
-        }
-    }
-}
-
-/// 路名、編號標誌與本向車道。資料不足時直接說沒有，不畫
-private struct RoadCard: View {
-    let place: RoadState?
-    let moto: Bool
-
-    var body: some View {
-        VStack(spacing: 10) {
-            if let place, !place.unsure {
-                HStack(spacing: 8) {
-                    ForEach(Array(place.signs.enumerated()), id: \.offset) { _, s in RouteBadge(sign: s) }
-                    Text(place.label).font(.headline)
-                    if !place.level.isEmpty { Text(place.level).font(.caption.bold()).padding(.horizontal, 8).padding(.vertical, 3).background(.white.opacity(0.14), in: .capsule) }
-                    Spacer(minLength: 0)
-                }
-                if !place.ruleText.isEmpty {
-                    Text(place.ruleText).font(.subheadline.bold()).foregroundStyle(place.rule == .allowed ? .green : .yellow).frame(maxWidth: .infinity, alignment: .leading)
-                }
-                if place.lanes.isEmpty {
-                    Text(place.note).font(.subheadline).foregroundStyle(.secondary)
-                } else {
-                    HStack(spacing: 0) {
-                        ForEach(Array(place.lanes.enumerated()), id: \.offset) { i, lane in
-                            LaneView(lane: lane, dim: moto && lane.motoBanned).frame(maxWidth: .infinity)
-                            if i < place.dividers.count { Divider2(mark: place.dividers[i]) }
-                        }
+                .minimumScaleFactor(0.8)
+                Spacer(minLength: 8)
+                if drive.meters > 0 {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text("\(drive.meters)").font(Hud.figure(42)).foregroundStyle(Hud.text).contentTransition(.numericText()).animation(.snappy, value: drive.meters)
+                        Text("公尺").font(.system(size: 14)).foregroundStyle(Hud.sub)
                     }
-                    .frame(height: 84)
+                    .fixedSize()
                 }
-            } else {
-                Text(place?.note ?? "無車道級資訊").font(.subheadline).foregroundStyle(.secondary).frame(maxWidth: .infinity)
             }
+            .frame(minHeight: 50)
+            Progress(part: 1 - Double(drive.meters) / 1000, color: drive.tone, height: 4).opacity(drive.meters > 0 ? 1 : 0).padding(.top, 9)
+            HStack {
+                Text(foot.0)
+                Spacer()
+                Text(foot.1)
+            }
+            .font(.system(size: 13)).foregroundStyle(Hud.sub).lineLimit(1).padding(.top, 9)
         }
-        .padding(18)
-        .glassEffect(.regular, in: .rect(cornerRadius: 28))
+        .multilineTextAlignment(.leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var say: (sign: Sign?, title: String, detail: String) {
+        if let i = model.info {
+            // 距離已另外以大字顯示
+            let main = drive.meters > 0 && i.distanceText.hasSuffix("公尺") ? (i.limitText.isEmpty ? "未標示速限" : i.limitText) : i.sign.clip.isEmpty ? i.distanceText : "科技執法・\(i.distanceText)"
+            return (i.sign, i.title, [main, i.hint].filter { !$0.isEmpty }.joined(separator: "\n"))
+        }
+        if let r = model.engine.road { return (.road, AlertPlanner.companion.ROAD_TYPE, r.district + r.name) }
+        if !model.app.problem.isEmpty { return (nil, model.app.problem, "到設定的定位權限裡開啟") }
+        if !model.engine.hasFix && drive.speed == nil { return (nil, "GPS 定位中", "請稍候") }
+        return (nil, "前方沒有測速點", "偵測中")
+    }
+
+    private var foot: (String, String) {
+        if model.info != nil, let next = model.engine.following.first {
+            let c = next.camera, limit = c.mainLimit > 0 ? c.mainLimit : c.slowLimit, far = Say.far(Int(next.meters))
+            return ("接著 \(c.sign.title)" + (limit > 0 ? " \(limit)" : ""), "\(far.0) \(far.1)")
+        }
+        let t = model.engine.trip
+        return ("\(t.kilometers) 公里・\(t.time)", t.averageSpeed > 0 ? "平均 \(t.averageSpeed)・最高 \(t.maxSpeed)" : "")
     }
 }
 
-/// 車道之間的線；圖資沒寫是虛線還是實線時畫淡一點
-private struct Divider2: View {
-    let mark: LineMark
+/// 沿路會遇到的測速點，由近到遠；同一個路口的合成一列
+struct AheadPage: View {
+    @EnvironmentObject private var model: Model
+    @State private var spots: [Spot] = []
+    @State private var picked: Spot?
+    @State private var marking = false
+
+    struct Spot: Identifiable {
+        let id: Int
+        var points: [SpeedCameras.Match]
+        var cameras: [SpeedCamera] { points.map(\.camera) }
+        var meters: Int { Int(points[0].meters) }
+        /// 有速限的先寫
+        var main: SpeedCamera { cameras.first { $0.mainLimit > 0 } ?? cameras[0] }
+        var titles: [String] { cameras.map(\.sign.title).reduce(into: []) { if !$0.contains($1) { $0.append($1) } } }
+        var address: String { cameras.map(\.address).first { !$0.isEmpty && !$0.contains("違規") } ?? "" }
+    }
 
     var body: some View {
-        GeometryReader { g in
-            Path { p in
-                p.move(to: CGPoint(x: g.size.width / 2, y: 0))
-                p.addLine(to: CGPoint(x: g.size.width / 2, y: g.size.height))
+        Sheet(title: "前方") {
+            if spots.isEmpty { Text(model.engine.hasFix ? "這條路往前沒有測速點" : "等待定位").font(.system(size: 16)).foregroundStyle(Hud.sub).padding(.top, 12) }
+            ForEach(spots) { spot in
+                Button { picked = spot } label: { row(spot) }.buttonStyle(Press())
             }
-            .stroke(.white.opacity(mark == .unknown ? 0.25 : 0.85), style: StrokeStyle(lineWidth: 3, dash: mark == .dashed || mark == .unknown ? [14, 12] : []))
         }
-        .frame(width: 6)
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("標記測速點") { model.engine.hasFix ? marking = true : model.say("尚未定位") } } }
+        .task {
+            while !Task.isCancelled {
+                look()
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+        .sheet(item: $picked) { spot in
+            Popup {
+                Text(spot.titles.joined(separator: "、")).font(.system(size: 20, weight: .bold)).foregroundStyle(Hud.text)
+                if !spot.address.isEmpty { Text(spot.address).font(.system(size: 15)).foregroundStyle(Hud.sub).padding(.top, 6) }
+                Primary(label: "這裡不再提醒") {
+                    model.touch { model.engine.points.mute(cameras: spot.cameras) }
+                    picked = nil
+                    look()
+                    model.say("已關閉，可在設定的「標記的測速點」恢復")
+                }
+                .padding(.top, 18)
+            }
+        }
+        .sheet(isPresented: $marking) { MarkBox() }
+    }
+
+    private func look() {
+        spots = model.engine.ahead().reduce(into: [Spot]()) { out, point in
+            if let last = out.last, Int(point.meters) - last.meters < 80 { out[out.count - 1].points.append(point) } else { out.append(Spot(id: out.count, points: [point])) }
+        }.prefix(20).map { $0 }
+    }
+
+    private func row(_ spot: Spot) -> some View {
+        let first = spot.id == 0, last = spot.id == spots.count - 1
+        let color = first && spot.meters <= 300 ? Hud.amber : Hud.silver
+        let main = spot.main
+        let others = spot.titles.filter { $0 != main.sign.title }
+        let limit = CamInfo.companion.limitText(limit: main.mainLimit, slow: main.slowLimit, name: "速限")
+        let far = Say.far(spot.meters)
+        return HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(main.sign.title).font(.system(size: 19, weight: .bold)).foregroundStyle(Hud.text)
+                if !others.isEmpty { Text(others.joined(separator: "、")).foregroundStyle(Color(hex: 0xDFE5E8)) }
+                if !spot.address.isEmpty { Text(spot.address).foregroundStyle(Hud.sub).lineLimit(2) }
+                let note = limit.isEmpty ? main.sign.note : limit
+                if !note.isEmpty { Text(note).foregroundStyle(Hud.sub) }
+            }
+            .font(.system(size: 15))
+            Spacer(minLength: 0)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(far.0).font(Hud.figure(31)).foregroundStyle(Hud.text)
+                Text(far.1).font(.system(size: 14)).foregroundStyle(Hud.sub)
+            }
+            .fixedSize()
+        }
+        .multilineTextAlignment(.leading)
+        .padding(.leading, 34).padding(.top, 8).padding(.bottom, 18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(alignment: .topLeading) {
+            Canvas { c, size in
+                func line(_ a: CGFloat, _ b: CGFloat, _ color: Color) { c.stroke(Path { $0.move(to: CGPoint(x: 11, y: a)); $0.addLine(to: CGPoint(x: 11, y: b)) }, with: .color(color), lineWidth: 3) }
+                if !first { line(0, 13, .white.opacity(0.24)) }
+                if !last { line(29, size.height, .white.opacity(0.24)) }
+                c.stroke(Path(ellipseIn: CGRect(x: 5, y: 15, width: 12, height: 12)), with: .color(color), lineWidth: 4)
+            }
+        }
+        .contentShape(.rect)
+        .accessibilityElement(children: .combine)
     }
 }
 
-private struct LaneView: View {
-    let lane: Lane
-    let dim: Bool
+/// 由下方升起的小窗
+struct Popup<Content: View>: View {
+    @ViewBuilder var content: Content
+    @State private var height: CGFloat = 200
 
     var body: some View {
-        VStack(spacing: 6) {
-            HStack(spacing: 2) {
-                ForEach(Array(lane.turn.split(separator: ";").enumerated()), id: \.offset) { _, t in Image(systemName: arrow(String(t))) }
-            }
-            .font(.title2.bold())
-            if lane.motoBanned { Text("禁行機車").foregroundStyle(.yellow) }
-            if lane.motoOnly { Text("機車道").foregroundStyle(.cyan) }
-            if lane.busOnly { Text("公車") }
-        }
-        .font(.caption2.bold())
-        .opacity(dim ? 0.35 : 1)
-    }
-
-    private func arrow(_ turn: String) -> String {
-        switch turn {
-        case "left", "sharp_left": "arrow.turn.up.left"
-        case "right", "sharp_right": "arrow.turn.up.right"
-        case "slight_left", "merge_to_left": "arrow.up.left"
-        case "slight_right", "merge_to_right": "arrow.up.right"
-        case "reverse": "arrow.uturn.down"
-        default: "arrow.up"
-        }
+        VStack(alignment: .leading, spacing: 0) { content }
+            .padding(.horizontal, 22).padding(.top, 30).padding(.bottom, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+            .presentationDetents([.height(height)])
+            .presentationDragIndicator(.visible)
     }
 }
 
-/// 國道、省道等編號
-private struct RouteBadge: View {
-    let sign: RouteSign
+/// 標記目前位置：選種類與速限
+struct MarkBox: View {
+    @EnvironmentObject private var model: Model
+    @Environment(\.dismiss) private var dismiss
+    @State private var kind = 1
+    @State private var limit = 50
 
     var body: some View {
-        let color: Color = switch sign.kind {
-        case .national: Color(red: 0, green: 0.48, blue: 0.3)
-        case .provincial: Color(red: 0.08, green: 0.31, blue: 0.63)
-        case .expressway: Color(red: 0.78, green: 0.13, blue: 0.18)
-        default: .white
+        Popup {
+            Text("標記測速點").font(.system(size: 20, weight: .bold)).foregroundStyle(Hud.text)
+            Segments(names: ["固定", "移動式", "闖紅燈", "科技"], pick: $kind).padding(3).background(.black.opacity(0.2), in: .capsule).padding(.top, 16)
+            Steps(name: "速限", note: "", values: [0] + Array(stride(from: 20, through: 110, by: 10)), value: $limit) { $0 == 0 ? "不明" : "\($0)" }.padding(.top, 14)
+            Primary(label: "標記") {
+                let done = model.engine.mark(kind: [CamKind.fixed, .mobile, .redSpeed, .tech][kind], limit: Int32(limit))
+                model.touch {}
+                model.say(done ? "已標記" : "標記失敗，定位中斷")
+                dismiss()
+            }
+            .padding(.top, 18)
         }
-        let plain = sign.kind == .county || sign.kind == .township
-        Text(sign.area + sign.number).font(.subheadline.bold()).foregroundStyle(plain ? .black : .white)
-            .padding(.horizontal, 8).padding(.vertical, 3)
-            .background(color, in: .rect(cornerRadius: 7))
-            .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(plain ? .black : .white, lineWidth: 1.5))
     }
 }
