@@ -1,0 +1,10 @@
+build/
+.gradle/
+.kotlin/
+local.properties
+*.xcodeproj
+.DS_Store
+*.jks
+*.pem
+*.p12
+*.mobileprovision
