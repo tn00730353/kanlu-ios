@@ -265,13 +265,48 @@ class RoadsTest {
         assertEquals("3 車道", seen.note)
         assertEquals(2025, seen.viewed)
         assertEquals(listOf(true, false, false), seen.lanes.map { it.motoBanned })
-        assertEquals(listOf(LineMark.SOLID, LineMark.DASHED), seen.dividers)
+        assertEquals(listOf(LineMark.LINE, LineMark.DASHED), seen.dividers)
         // 只供參考，不拿來判斷兩段式左轉
         assertEquals(HookTurn.NONE, HookTurnWatcher.judge(seen, HookTurnWatcher.Companion.Crossing(wideRule = true)))
         assertEquals("opposite direction", RoadMatcher.NO_LANES, state(180f, 100.0).note)
         assertEquals("too far", RoadMatcher.NO_LANES, state(0f, 300.0).note)
         val published = state(0f, 100.0, "lanes" to "4", "lanes:forward" to "2", "lanes:backward" to "2")
         assertEquals("published data comes first", "2 車道" to 0, published.note to published.viewed)
+    }
+
+    @Test fun slowLanesAreNamed() {
+        val file = File.createTempFile("roads", ".bin")
+        PackWriter(file).run { add(RoadPack.key(lat, lon), listOf("S\t#參考 A\t${north(120.0)}\t$lon\t0\t2024\tn.l\tds")); finish(1, 0) }
+        val tile = Tile(listOf(road(0.0, 0.0, 500.0, "name" to "A"))) + RoadPack.Reader(file.path).tile(lat, lon)
+        val seen = RoadMatcher().update({ _, _ -> tile }, north(100.0), lon, 0f, 40, 5f)!!
+        assertEquals("2 車道＋慢車道", seen.note)
+        assertEquals(listOf(false, false, true), seen.lanes.map { it.slow })
+        assertEquals("3 車道＋機車道", RoadMatcher.count(listOf(Lane(), Lane(), Lane(), Lane(motoOnly = true))))
+        assertEquals("1 車道", RoadMatcher.count(listOf(Lane(motoOnly = true))))
+        assertFalse(seen.apron)
+    }
+
+    @Test fun pavementOutsideTheEdgeLine() {
+        val file = File.createTempFile("roads", ".bin")
+        PackWriter(file).run { add(RoadPack.key(lat, lon), listOf("S\t#參考 A\t${north(120.0)}\t$lon\t0\t2024\t..\td\te")); finish(1, 0) }
+        val tile = Tile(listOf(road(0.0, 0.0, 500.0, "name" to "A"))) + RoadPack.Reader(file.path).tile(lat, lon)
+        val seen = RoadMatcher().update({ _, _ -> tile }, north(100.0), lon, 0f, 40, 5f)!!
+        assertEquals("2 車道", seen.note)
+        assertTrue(seen.apron)
+    }
+
+    @Test fun sidewalksAreOnTheRightSide() {
+        fun walk(vararg t: Pair<String, String>) = road(0.0, 0.0, 9.0, *t).let { it.walk(false) to it.walk(true) }
+        assertEquals(false to false, walk())
+        assertEquals(true to true, walk("sidewalk" to "both"))
+        assertEquals(true to false, walk("sidewalk" to "right", "maxspeed" to "50"))
+        assertEquals(false to true, walk("sidewalk:left" to "separate"))
+        assertEquals("drawn against traffic", false to true, walk("sidewalk" to "right", "oneway" to "-1"))
+        assertEquals(false to false, walk("sidewalk" to "no", "sidewalk:both" to "no"))
+        assertEquals(50, road(0.0, 0.0, 9.0, "sidewalk" to "right", "maxspeed" to "50").limit(false))
+        assertEquals("the limit column stays readable", 0, road(0.0, 0.0, 9.0, "sidewalk" to "right").limit(false))
+        val state = RoadMatcher().update({ _, _ -> Tile(listOf(road(0.0, 0.0, 500.0, "name" to "A", "sidewalk" to "right"))) }, north(100.0), lon, 180f, 40, 5f)!!
+        assertFalse("other side", state.walk)
     }
 
     @Test fun busAndScooterLanes() {
