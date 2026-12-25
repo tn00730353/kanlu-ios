@@ -26,9 +26,9 @@ struct SettingsView: View {
                         Stats(items: zip(data.counts, ["測速照相", "區間", "移動式", "科技執法"]).map { ("\($0)", $1) }, size: 25).padding(.top, 18)
                     }
                     .padding(18).tile(RoundedRectangle(cornerRadius: 26, style: .continuous)).padding(.top, 6)
+                    Cells { Colors() }.padding(.top, 6)
                     VStack(spacing: 0) {
                         Row(name: "自動開始", now: "用「捷徑」", to: .auto)
-                        Row(name: "畫面與愛車", now: Ride.companion.at(i: o.ride).label, to: .look)
                         Row(name: "動態島", now: islands[min(max(Int(o.island), 0), 2)], to: .island)
                         Row(name: "標記的測速點", now: model.engine.points.marked.isEmpty ? "無" : "\(model.engine.points.marked.count) 處", to: .marked)
                         Row(name: "道路圖資", now: Say.day(data.roadsDate), to: .roads)
@@ -73,44 +73,18 @@ struct AutoPage: View {
     }
 }
 
-struct LookPage: View {
+/// 風的顏色；選車色時，機車模式的圖案也換成那一台
+private struct Colors: View {
     @EnvironmentObject private var model: Model
 
-    private var models: [String] { Ride.entries.map(\.label).reduce(into: []) { if !$0.contains($1) { $0.append($1) } } }
-    /// 選了愛車才多一個車色
-    private var tones: [UInt32] { DriveView.tones + (model.settings.ride > 0 ? [UInt32(Ride.companion.at(i: model.settings.ride).tone)] : []) }
-
-    private func pick(_ i: Int) {
-        model.touch {
-            model.settings.ride = Int32(i)
-            // 選了車，風也換成車色；不喜歡可以再改
-            model.settings.windColor = i == 0 ? 0 : 4
-        }
-    }
-
     var body: some View {
-        let o = model.settings
-        Sheet(title: "畫面與愛車") {
-            Caption(text: "愛車")
-            VStack(spacing: 10) {
-                ForEach(models, id: \.self) { name in RideCard(rides: Ride.entries.enumerated().filter { $1.label == name }.map { ($0, $1) }, now: Int(o.ride), pick: pick) }
-            }
-            .padding(.top, 8)
-            Caption(text: "行駛畫面")
-            Cells {
-                Switch(name: "風隨車速流動", note: "關閉時只留靜止的霧", on: model.flag({ o.wind == 1 }, { o.wind = $0 ? 1 : 0 }))
-                HStack(spacing: 4) {
-                    Named(name: "風的顏色")
-                    Spacer(minLength: 0)
-                    ForEach(Array(tones.enumerated()), id: \.offset) { i, tone in
-                        Dot(color: Color(hex: tone), on: i == Int(o.windColor), label: i == 4 ? "跟愛車一樣" : "顏色 \(i + 1)") { model.touch { o.windColor = Int32(i) } }
-                    }
+        let now = Int(model.settings.color)
+        VStack(alignment: .leading, spacing: 4) {
+            Named(name: "顏色")
+            HStack(spacing: 0) {
+                ForEach(Array(DriveView.tones.enumerated()), id: \.offset) { i, tone in
+                    Dot(color: Color(hex: tone), on: i == now, label: "顏色 \(i + 1)") { model.touch { model.settings.color = Int32(i) } }.frame(maxWidth: .infinity)
                 }
-                Choice(name: "玻璃", options: ["通透", "標準", "霧面"], pick: model.number({ o.glass }, { o.glass = $0 }))
-                Switch(name: "螢幕恆亮", on: Binding(get: { o.keepScreen == 1 }, set: { v in
-                    model.touch { o.keepScreen = v ? 1 : 0 }
-                    model.app.awake()
-                }))
             }
         }
     }
@@ -130,54 +104,6 @@ private struct Dot: View {
                 .frame(width: 40, height: 44).contentShape(.rect)
         }
         .buttonStyle(Press()).accessibilityLabel(label).accessibilityAddTraits(on ? .isSelected : [])
-    }
-}
-
-/// 一款車一張卡，車色用色點選；選到的那張有光掃過烤漆
-private struct RideCard: View {
-    let rides: [(Int, Ride)]
-    let now: Int
-    let pick: (Int) -> Void
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
-        let on = rides.contains { $0.0 == now }
-        let (index, ride) = rides.first { $0.0 == now } ?? rides[0]
-        let paint = Color(hex: UInt32(ride.tone))
-        HStack(spacing: 16) {
-            Image(ride.icon).resizable().scaledToFit().frame(width: 108, height: 72)
-                .overlay { if on { Shine().mask { Image(ride.icon).resizable().scaledToFit() } } }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(ride.label).font(.system(size: 17, weight: .bold)).foregroundStyle(Hud.text)
-                if rides.count > 1 {
-                    HStack(spacing: 2) { ForEach(rides, id: \.0) { i, r in Dot(color: Color(hex: UInt32(r.tone)), on: i == now, label: "\(r.label) 車色 \(i)") { pick(i) } } }.padding(.leading, -4)
-                }
-            }
-            Spacer(minLength: 0)
-            Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 22)).foregroundStyle(on ? Hud.white : Hud.off)
-        }
-        .padding(.horizontal, 16).frame(height: 96)
-        .background { LinearGradient(colors: [paint.opacity(on ? 0.34 : 0.1), paint.opacity(0.02)], startPoint: .leading, endPoint: .trailing).clipShape(shape) }
-        .tile(shape)
-        .overlay { if on { shape.strokeBorder(paint.opacity(0.9), lineWidth: 1.6) } }
-        .contentShape(shape)
-        .onTapGesture { pick(index) }
-        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
-    }
-}
-
-private struct Shine: View {
-    @Environment(\.accessibilityReduceMotion) private var still
-
-    var body: some View {
-        TimelineView(.animation(paused: still)) { clock in
-            let t = clock.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3.2) / 1.1
-            GeometryReader { g in
-                LinearGradient(colors: [.clear, .white.opacity(0.75), .clear], startPoint: .leading, endPoint: .trailing)
-                    .frame(width: g.size.width * 0.3).rotationEffect(.degrees(18)).scaleEffect(y: 1.6).offset(x: g.size.width * (-0.4 + 1.8 * min(t, 1)))
-            }
-        }
-        .opacity(still ? 0 : 1).allowsHitTesting(false)
     }
 }
 

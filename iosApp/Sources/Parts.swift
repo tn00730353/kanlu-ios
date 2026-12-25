@@ -7,11 +7,9 @@ extension Color {
 }
 
 extension View {
-    /// 真正的玻璃，折射後面的畫面；濃淡照「畫面」裡的設定
+    /// 真正的玻璃，折射後面的畫面
     @MainActor func pane(_ shape: some Shape, touch: Bool = false) -> some View {
-        let kind = Options.shared.glass
-        let base: Glass = kind == 0 ? .clear : kind == 1 ? .regular : .regular.tint(Hud.base.opacity(0.6))
-        return glassEffect(touch ? base.interactive() : base, in: shape)
+        glassEffect(touch ? .clear.interactive() : .clear, in: shape)
     }
 
     /// 列表裡的一格：很淡的玻璃片與亮邊。整頁都用真玻璃會拖慢捲動
@@ -68,7 +66,7 @@ struct ModePill: View {
 
     var body: some View {
         let moto = model.settings.moto
-        let ride = Ride.companion.at(i: model.settings.ride)
+        let ride = model.settings.ride
         Button(action: change) {
             HStack(spacing: 10) {
                 ZStack {

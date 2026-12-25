@@ -10,8 +10,8 @@ import SwiftUI
     static func setUp(_ model: Model) {
         let d = UserDefaults.standard
         if let page = d.string(forKey: "page") { model.page = ["voice": .voice, "settings": .settings][page] ?? .drive }
-        if d.object(forKey: "ride") != nil { model.settings.moto = true }
-        let layers: [String: Layer] = ["ahead": .ahead, "timing": .timing, "over": .over, "tones": .tones, "kinds": .kinds, "samples": .samples, "manner": .manner, "auto": .auto, "look": .look, "island": .island, "roads": .roads, "upcoming": .upcoming, "about": .about, "access": .access]
+        if d.object(forKey: "color") != nil { model.settings.moto = true }
+        let layers: [String: Layer] = ["ahead": .ahead, "timing": .timing, "over": .over, "tones": .tones, "kinds": .kinds, "samples": .samples, "manner": .manner, "auto": .auto, "island": .island, "roads": .roads, "upcoming": .upcoming, "about": .about, "access": .access]
         if let l = d.string(forKey: "layer"), let to = layers[l] { model.path = [to] }
         guard let name = d.string(forKey: "demo") else { return }
         func lane(_ turn: String = "", ban: Bool = false, slow: Bool = false, moto: Bool = false) -> Lane { Lane(turn: turn, motoBanned: ban, motoOnly: moto, busOnly: false, slow: slow) }

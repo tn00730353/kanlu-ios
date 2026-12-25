@@ -82,7 +82,7 @@ class Driver(private val changed: () -> Unit) {
 
     /** 偵測中讓螢幕保持開啟 */
     fun awake() {
-        UIApplication.sharedApplication.idleTimerDisabled = engine.running && Options.keepScreen == 1
+        UIApplication.sharedApplication.idleTimerDisabled = engine.running
     }
 
     private fun tick() {

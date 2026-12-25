@@ -2,7 +2,7 @@ import Kanlu
 import SwiftUI
 
 struct DriveView: View {
-    static let tones: [UInt32] = [0xDBEBF2, 0x9FD4FF, 0x9EE6C4, 0xC3B6FF]
+    static let tones: [UInt32] = [0xDBEBF2, 0x9FD4FF, 0x9EE6C4, 0xC3B6FF] + Ride.entries.dropFirst().map { UInt32($0.tone) }
     @EnvironmentObject private var model: Model
     @Environment(\.scenePhase) private var phase
     @State private var stage = CGRect.zero
@@ -25,7 +25,7 @@ struct DriveView: View {
         }
         .background {
             if !asleep {
-                Wind(speed: Double(d.running ? d.speed ?? 0 : 0), tone: tone(d), shape: RoadShape(size: stage.size), origin: stage.origin, lanes: d.hasLanes, moving: model.settings.wind == 1).ignoresSafeArea()
+                Wind(speed: Double(d.running ? d.speed ?? 0 : 0), tone: tone(d), shape: RoadShape(size: stage.size), origin: stage.origin, lanes: d.hasLanes).ignoresSafeArea()
             } else { Hud.base.ignoresSafeArea() }
         }
     }
@@ -33,9 +33,7 @@ struct DriveView: View {
     private func tone(_ d: Drive) -> UInt32 {
         if d.over { return 0xFF3D38 }
         if d.near { return 0xFFAD42 }
-        let pick = Int(model.settings.windColor)
-        if pick == 4 { return UInt32(d.moto || !d.running && model.settings.moto ? Ride.companion.at(i: model.settings.ride).tone : 0xDBEBF2) }
-        return Self.tones[min(max(pick, 0), 3)]
+        return Self.tones[min(max(Int(model.settings.color), 0), Self.tones.count - 1)]
     }
 
     private var idle: some View {

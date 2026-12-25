@@ -177,7 +177,7 @@ private struct Dock: View {
 /// 下一層的各頁
 enum Layer: Hashable {
     case ahead, timing, over, pass, tones, kinds, manner, samples
-    case auto, look, island, marked, roads, upcoming, access, about
+    case auto, island, marked, roads, upcoming, access, about
 
     @MainActor @ViewBuilder var view: some View {
         switch self {
@@ -190,7 +190,6 @@ enum Layer: Hashable {
         case .manner: MannerPage()
         case .samples: SamplesPage()
         case .auto: AutoPage()
-        case .look: LookPage()
         case .island: IslandPage()
         case .marked: MarkedPage()
         case .roads: RoadsPage()

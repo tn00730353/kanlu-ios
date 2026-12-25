@@ -13,8 +13,6 @@ struct Wind: UIViewRepresentable {
     /// 行駛頁中央區塊在螢幕上的位置
     var origin: CGPoint
     var lanes: Bool
-    /// 關閉時不流動，只留一層霧
-    var moving: Bool
 
     func makeCoordinator() -> Painter { Painter() }
 
@@ -33,8 +31,8 @@ struct Wind: UIViewRepresentable {
 
     func updateUIView(_ view: MTKView, context: Context) {
         context.coordinator.want = self
-        // 靜止時飄得慢，不必每格都畫；關閉流動時畫完就停
-        view.preferredFramesPerSecond = !moving ? 10 : speed > 2 ? 60 : 30
+        // 靜止時飄得慢，不必每格都畫
+        view.preferredFramesPerSecond = speed > 2 ? 60 : 30
     }
 
     static func dismantleUIView(_ view: MTKView, coordinator: Painter) { view.isPaused = true }
@@ -85,7 +83,7 @@ struct Wind: UIViewRepresentable {
         let now = CACurrentMediaTime()
         let dt = last == 0 ? 0 : min(now - last, 0.1)
         last = now
-        let live = w.moving && !UIAccessibility.isReduceMotionEnabled
+        let live = !UIAccessibility.isReduceMotionEnabled
         let ease = live ? min(dt * 2.5, 1) : 1
         pace += (w.speed - pace) * ease
         clear += ((w.lanes ? 1 : 0) - clear) * ease

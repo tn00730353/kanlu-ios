@@ -3,12 +3,12 @@ package kanlu
 import kotlin.reflect.KProperty
 
 /** 機車模式的圖案與車色；同一款車的各種車色名稱相同，畫面上用色點選。[tone] 為行駛頁風的顏色 */
-enum class Ride(val label: String, val icon: String, val tone: Int) {
-    PLAIN("一般機車", "mode_moto", 0xDBEBF2),
-    PULSE_1("Pulse Ultra", "ride_pulse_1", 0xD3DDE6),
-    PULSE_2("Pulse Ultra", "ride_pulse_2", 0x8FA0AE),
-    PULSE_3("Pulse Ultra", "ride_pulse_3", 0xFFFFFF),
-    LX("LX125", "ride_lx", 0xB4CDD6);
+enum class Ride(val icon: String, val tone: Int) {
+    PLAIN("mode_moto", 0xDBEBF2),
+    PULSE_1("ride_pulse_1", 0xD3DDE6),
+    PULSE_2("ride_pulse_2", 0x8FA0AE),
+    PULSE_3("ride_pulse_3", 0xFFFFFF),
+    LX("ride_lx", 0xB4CDD6);
 
     companion object {
         fun at(i: Int) = entries.getOrElse(i) { PLAIN }
@@ -36,18 +36,11 @@ object Options {
     var rate by Number("voiceRate", 1)
     /** 播報時的音樂：0 降低音量、1 暫停、2 不變 */
     var music by Number("music", 0)
-    /** 1 表示偵測時螢幕保持開啟 */
-    var keepScreen by Number("keepScreen", 1)
     /** 1 表示播報前先放 0.7 秒靜音，喚醒藍牙耳機 */
     var bluetoothLead by Number("bluetoothLead", 0)
-    /** 1 表示行駛頁的風隨車速流動 */
-    var wind by Number("wind", 1)
-    /** 平常的風是什麼顏色：0 到 3 為固定的顏色、4 為愛車的車色 */
-    var windColor by Number("windColor", 0)
-    /** 愛車，順序同 Ride */
-    var ride by Number("ride", 0)
-    /** 玻璃：0 通透、1 標準、2 霧面 */
-    var glass by Number("glass", 0)
+    /** 顏色：0 到 3 為固定的顏色，4 起為車色，順序同 [Ride]（不含第一項） */
+    var color by Number("color", 0)
+    val ride get() = Ride.at(color - 3)
     /** 動態島與鎖定畫面：0 關閉、1 顯示、2 接近測速點時自動展開 */
     var island by Number("island", 2)
 

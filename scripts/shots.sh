@@ -14,14 +14,20 @@ xcrun simctl privacy "$D" grant location-always $ID
 shot() { sleep "${WAIT:-3}"; xcrun simctl io "$D" screenshot "$OUT/$1.png" > /dev/null 2>&1; xcrun simctl spawn "$D" launchctl list | grep -q $ID || { echo "✗ $1 沒有在執行"; bad=1; }; }
 open() { xcrun simctl launch --terminate-running-process "$D" $ID "$@" > /dev/null; }
 open; WAIT=12 shot idle
-open -demo near -ride 1; shot near
-open -demo over -ride 3; shot over
-open -demo walk -ride 4; shot walk
-open -demo wait -ride 0; shot wait
+open -demo near -color 4; shot near
+open -demo over -color 6; shot over
+open -demo walk -color 7; shot walk
+open -demo wait -color 0; shot wait
 xcrun simctl launch "$D" com.apple.Preferences > /dev/null; shot island
-for p in voice settings; do open -page $p -ride 4; shot $p; done
-for l in timing over tones kinds samples manner; do open -page voice -layer $l -ride 4; shot v_$l; done
-for l in auto look island roads upcoming about access; do open -page settings -layer $l -ride 1 -windColor 4; shot s_$l; done
+for p in voice settings; do open -page $p -color 7; shot $p; done
+for l in timing over tones kinds samples manner; do open -page voice -layer $l -color 7; shot v_$l; done
+for l in auto island roads upcoming about access; do open -page settings -layer $l -color 4; shot s_$l; done
 xcrun simctl spawn "$D" log show --last 6m --predicate 'process == "Kualo" AND messageType >= 16' --style compact 2>/dev/null | tail -60 > "$OUT/log.txt"
 cp ~/Library/Logs/DiagnosticReports/Kualo* "$OUT/" 2>/dev/null; ls "$OUT"
+# 閃退的原因印在紀錄裡
+for f in "$OUT"/Kualo*.ips; do [ -f "$f" ] && python3 -c "
+import json,sys
+h,b=open(sys.argv[1]).read().split('\n',1); b=json.loads(b); print('閃退',json.dumps(b.get('exception')),json.dumps(b.get('termination')),json.dumps(b.get('asi')))
+t=next(t for t in b['threads'] if t.get('triggered')); n=b['usedImages']
+for q in t['frames'][:22]: print('  ',n[q['imageIndex']].get('name'),q.get('symbol'),q.get('sourceFile',''),q.get('sourceLine',''))" "$f"; done
 exit $bad

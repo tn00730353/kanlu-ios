@@ -5,7 +5,7 @@
 
 在 Actions 頁面手動執行「IPA」會編出未簽章的 IPA，下載後用 SideStore 安裝；安裝時選「保留擴充功能」（Keep App Extensions），動態島才會出現。執行「截圖」會在模擬器開各個畫面拍下來。
 
-`scripts/icons.py`、`scripts/scooters.py` 產生圖示與愛車的圖。
+`scripts/icons.py`、`scripts/scooters.py` 產生圖示與機車車色的圖。
 
 在 Mac 上自己編：裝好 Xcode 26 以上與 Homebrew，執行 `bash build_ipa.sh`，IPA 會放到桌面。
 
