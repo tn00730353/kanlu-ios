@@ -518,7 +518,7 @@ struct Plate: View {
             }
         }
         .padding(.horizontal, 12)
-        .offset(y: tags.isEmpty ? 12 : -2)
+        .offset(y: tags.isEmpty ? -8 : -2)
     }
 }
 

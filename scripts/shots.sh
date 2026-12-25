@@ -11,7 +11,7 @@ xcrun simctl boot "$D"; xcrun simctl bootstatus "$D" -b > /dev/null
 xcrun simctl status_bar "$D" override --time 9:41 --batteryLevel 100 --batteryState charged
 xcrun simctl install "$D" "$APP" || exit 1
 xcrun simctl privacy "$D" grant location-always $ID
-shot() { sleep "${WAIT:-3}"; xcrun simctl io "$D" screenshot "$OUT/$1.png" > /dev/null 2>&1; xcrun simctl spawn "$D" launchctl list | grep -q $ID || { echo "✗ $1 沒有在執行"; bad=1; }; }
+shot() { sleep "${WAIT:-3}"; xcrun simctl io "$D" screenshot "$OUT/$1.png" > /dev/null 2>&1; l=$(xcrun simctl spawn "$D" launchctl list); [[ $l == *$ID* ]] || { echo "✗ $1 沒有在執行"; bad=1; }; }
 open() { xcrun simctl launch --terminate-running-process "$D" $ID "$@" > /dev/null; }
 open; WAIT=12 shot idle
 open -demo near -color 4; shot near
