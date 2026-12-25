@@ -121,6 +121,8 @@ object RoadPack {
     const val TWO_STAGE = "#兩段"
     const val NO_MOTO = "#禁機車"
     const val WIDE = "#三車道"
+    /** 由航照判讀的車道 */
+    const val VIEWED = "#參考"
     private const val MARGIN = 0.0004
     private val CLASSES = mapOf(
         "motorway" to "M", "trunk" to "T", "primary" to "P", "secondary" to "S", "tertiary" to "R",
@@ -220,6 +222,12 @@ object RoadPack {
     /** 車道核對結果在格子中的一列：座標、行車方向、車道數（0 為互相矛盾）、路名 */
     /** 路口座標與駛入方向（1 到 360，0 為不分方向） */
     private fun toward(line: String) = line.split('\t').let { doubleArrayOf(it[2].toDouble(), it[3].toDouble(), it[4].toDouble()) }
+
+    /** 判讀的車道：路名、座標、行車方向、拍攝年、各車道（n 禁行機車、b 公車、m 機車道）、相鄰車道間的線（s 實線、d 虛線） */
+    private fun viewed(line: String) = line.split('\t').let { f ->
+        ViewedLanes(f[1].substring(VIEWED.length + 1), f[2].toDouble(), f[3].toDouble(), f[4].toFloat(), f[5].toInt(),
+            f[6].map { Lane("", it == 'n', it == 'm', it == 'b') }, f[7].map { if (it == 's') LineMark.SOLID else if (it == 'd') LineMark.DASHED else LineMark.UNKNOWN })
+    }
 
     private fun laneCheck(line: String) = line.split('\t').let { LaneCheck(it[1].toDouble(), it[2].toDouble(), it[3].toFloat(), it[4].toInt(), it[5]) }
 
@@ -334,6 +342,7 @@ object RoadPack {
                     val twoStage = ArrayList<DoubleArray>()
                     val bans = ArrayList<MotoBan>()
                     var wide = false
+                    val views = ArrayList<ViewedLanes>()
                     for (line in lines) when {
                         line.startsWith("Z\t") -> zebras += line.split('\t').let { doubleArrayOf(it[1].toDouble(), it[2].toDouble()) }
                         line.startsWith("C\t") -> curbs += line.split('\t').let { f -> points(f[2]).let { CurbLine(if (f[1] == "1") Curb.RED else Curb.UNKNOWN, it.first, it.second) } }
@@ -344,10 +353,11 @@ object RoadPack {
                         line.startsWith("S\t$TWO_STAGE\t") -> twoStage += toward(line)
                         line.startsWith("S\t$NO_MOTO ") -> bans += line.split('\t').let { MotoBan(it[1].substring(NO_MOTO.length + 1), it[2].toDouble(), it[3].toDouble(), it[4].toFloat(), it[5].toInt()) }
                         line.startsWith("S\t$WIDE\t") -> wide = true
+                        line.startsWith("S\t$VIEWED ") -> views += viewed(line)
                         line.startsWith("S\t") -> limits += line.split('\t').let { RoadLimit(it[1], it[2].toDouble(), it[3].toDouble(), it[4].toInt()) }
                         else -> roads += decode(line)
                     }
-                    Tile(roads, zebras, curbs, checks, limits, boxes, direct, wide, twoStage, bans)
+                    Tile(roads, zebras, curbs, checks, limits, boxes, direct, wide, twoStage, bans, views)
                 }
             }
         }
@@ -362,6 +372,9 @@ class CurbLine(val kind: Curb, val lats: DoubleArray, val lons: DoubleArray)
 /** 政府車輛偵測器與道路圖資核對的結果；[lanes] 為 0 表示兩邊對不上 */
 class LaneCheck(val lat: Double, val lon: Double, val heading: Float, val lanes: Int, val name: String)
 
+/** 由航照判讀的單向車道，不是官方公布的；[year] 為拍攝年（西元） */
+class ViewedLanes(val name: String, val lat: Double, val lon: Double, val heading: Float, val year: Int, val lanes: List<Lane>, val dividers: List<LineMark>)
+
 /** 推算的路段速限，取自警方事故紀錄登記的速限與同一條路鄰近路段；[car] 為汽車，[slow] 為慢車道，0 表示不知道 */
 class RoadLimit(val name: String, val lat: Double, val lon: Double, val limit: Int)
 
@@ -375,9 +388,9 @@ class MotoBan(val name: String, val lat: Double, val lon: Double, val heading: F
 class Tile(val roads: List<Road>, val zebras: List<DoubleArray> = emptyList(), val curbs: List<CurbLine> = emptyList(), val checks: List<LaneCheck> = emptyList(),
            val limits: List<RoadLimit> = emptyList(), /** 登記過機車待轉區的路口 */ val boxes: List<DoubleArray> = emptyList(),
            /** 公告開放機車直接左轉的路口 */ val direct: List<DoubleArray> = emptyList(), /** 當地規定單向三車道以上要兩段式左轉 */ val wideRule: Boolean = false,
-           /** 公告指定要兩段式左轉的路口 */ val twoStage: List<DoubleArray> = emptyList(), val bans: List<MotoBan> = emptyList()) {
+           /** 公告指定要兩段式左轉的路口 */ val twoStage: List<DoubleArray> = emptyList(), val bans: List<MotoBan> = emptyList(), val views: List<ViewedLanes> = emptyList()) {
     operator fun plus(other: Tile) = if (other === EMPTY) this else Tile(roads, zebras + other.zebras, curbs + other.curbs, checks + other.checks, limits + other.limits, boxes + other.boxes,
-        direct + other.direct, wideRule || other.wideRule, twoStage + other.twoStage, bans + other.bans)
+        direct + other.direct, wideRule || other.wideRule, twoStage + other.twoStage, bans + other.bans, views + other.views)
 
     companion object {
         val EMPTY = Tile(emptyList())
@@ -393,7 +406,8 @@ data class RoadState(
     /** 分不出在哪一條路上 */ val unsure: Boolean = false,
     /** 圖資寫的路段速限，沒有時為 0 */ val limit: Int = 0, /** 市府速限表列出的速限，沒有時為 0 */ val listed: Int = 0,
     /** 國道、省道等路線編號標誌 */ val signs: List<RouteSign> = RouteSign.of(ref),
-    /** 禁行機車的時段，全天時為空 */ val banHours: String = ""
+    /** 禁行機車的時段，全天時為空 */ val banHours: String = "",
+    /** 車道由航照判讀時為拍攝年，其他為 0 */ val viewed: Int = 0
 ) {
     /** 路名與編號 */
     val title = listOf(name, ref).filter { it.isNotEmpty() }.joinToString("  ")
@@ -413,6 +427,8 @@ data class RoadState(
 class RoadMatcher(/** 現在幾點，禁行時段用 */ private val hour: () -> Int = { hourNow() }) {
     companion object {
         const val NO_LANES = "無車道級資訊"
+        /** 由航照判讀的車道要加註 */
+        const val VIEWED = "參考級別車道級"
         private const val METERS_PER_DEGREE = 111_320.0
         const val MIN_KMH = 8
         private const val MAX_ANGLE = 35f
@@ -423,6 +439,8 @@ class RoadMatcher(/** 現在幾點，禁行時段用 */ private val hour: () -> 
         private const val ZEBRA_OFF = 2.0
         private const val CURB_METERS = 16.0
         private const val CHECK_METERS = 60.0
+        /** 判讀結果每隔一段放一點，只適用這麼近的範圍 */
+        private const val VIEW_METERS = 70.0
         private const val LIMIT_METERS = 180.0
 
         /** 這個位置附近、同一條路最近的一筆速限表紀錄 */
@@ -503,6 +521,11 @@ class RoadMatcher(/** 現在幾點，禁行時段用 */ private val hour: () -> 
                 toEnd += length(next).toInt()
             }
         }
+        // 公布的資料優先；都沒有時才用航照判讀的
+        val seen = if (lanes.isEmpty() && !sideUnclear && !road.noMarkings) tile(lat, lon).views.filter { it.name == label(road) }
+            .map { it to SpeedCameras.meters(lat, lon, it.lat, it.lon) }.filter { it.second < VIEW_METERS }.sortedBy { it.second }
+            .firstOrNull { (v, _) -> liesOn(road, hit.reverse, v.lat, v.lon, v.heading) }?.first else null
+        if (seen != null) lanes = seen.lanes
         val note = when {
             road.noMarkings -> "未劃車道線"
             lanes.isNotEmpty() -> "${lanes.size} 車道"
@@ -515,8 +538,8 @@ class RoadMatcher(/** 現在幾點，禁行時段用 */ private val hour: () -> 
         // 速限表只有平面道路與橋，高架和隧道不能套用下方道路的
         val listed = if (road.level.isEmpty() || road.level == "橋") limitNear(tile, label(road), lat, lon) else null
         return RoadState(road.name, road.ref, road.level, if (road.noMarkings) emptyList() else lanes,
-            !road.oneway, if (ban != null) MotoRule.BANNED else road.rule, road.bikeBanned, toEnd, note, road.center, piece.dividers(hit.reverse && piece === road, lanes.size),
-            if (sideUnclear) Curb.UNKNOWN else road.curb(hit.reverse).takeIf { it != Curb.UNKNOWN } ?: curbBeside(hit, tile), zebraAhead(hit, tile), limit = road.limit(hit.reverse), listed = listed?.limit ?: 0, signs = RouteSign.of(road.ref, road.type), banHours = ban?.text.orEmpty())
+            !road.oneway, if (ban != null) MotoRule.BANNED else road.rule, road.bikeBanned, toEnd, note, road.center, seen?.dividers ?: piece.dividers(hit.reverse && piece === road, lanes.size),
+            if (sideUnclear) Curb.UNKNOWN else road.curb(hit.reverse).takeIf { it != Curb.UNKNOWN } ?: curbBeside(hit, tile), zebraAhead(hit, tile), limit = road.limit(hit.reverse), listed = listed?.limit ?: 0, signs = RouteSign.of(road.ref, road.type), banHours = ban?.text.orEmpty(), viewed = seen?.year ?: 0)
     }
 
     /** 目前位置附近、同一條路同一方向的核對結果；沒有時為 null */
@@ -739,5 +762,5 @@ class SteadyRoad {
     private fun RoadState.moved(meters: Double) = copy(toEnd = (toEnd - meters).toInt().coerceAtLeast(0), zebra = if (zebra > meters) (zebra - meters).toInt() else -1)
 
     /** 畫面上看得出差別的部分 */
-    private fun look(s: RoadState) = listOf(s.level, s.note, s.ruleText, s.lanes.map { Triple(it.turn, it.motoBanned, it.motoOnly) }, s.center, s.dividers, s.curb)
+    private fun look(s: RoadState) = listOf(s.level, s.note, s.viewed, s.ruleText, s.lanes.map { Triple(it.turn, it.motoBanned, it.motoOnly) }, s.center, s.dividers, s.curb)
 }

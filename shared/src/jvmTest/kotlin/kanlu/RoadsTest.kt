@@ -252,6 +252,28 @@ class RoadsTest {
         assertEquals("parallel road", RoadMatcher.NO_LANES, note(3, *bare, east = 15.0))
     }
 
+    @Test fun lanesSeenOnPhotosAreMarked() {
+        val file = File.createTempFile("roads", ".bin")
+        val writer = PackWriter(file)
+        writer.add(RoadPack.key(lat, lon), listOf("S\t#參考 A\t${north(120.0)}\t$lon\t0\t2025\tn..\tsd"))
+        writer.finish(1, 0)
+        val views = RoadPack.Reader(file.path).tile(lat, lon)
+        assertTrue("older apps skip it", views.limits.isEmpty())
+        fun state(heading: Float, at: Double, vararg t: Pair<String, String>) =
+            RoadMatcher().update({ _, _ -> Tile(listOf(road(0.0, 0.0, 500.0, "name" to "A", *t))) + views }, north(at), lon, heading, 40, 5f)!!
+        val seen = state(0f, 100.0)
+        assertEquals("3 車道", seen.note)
+        assertEquals(2025, seen.viewed)
+        assertEquals(listOf(true, false, false), seen.lanes.map { it.motoBanned })
+        assertEquals(listOf(LineMark.SOLID, LineMark.DASHED), seen.dividers)
+        // 只供參考，不拿來判斷兩段式左轉
+        assertEquals(HookTurn.NONE, HookTurnWatcher.judge(seen, HookTurnWatcher.Companion.Crossing(wideRule = true)))
+        assertEquals("opposite direction", RoadMatcher.NO_LANES, state(180f, 100.0).note)
+        assertEquals("too far", RoadMatcher.NO_LANES, state(0f, 300.0).note)
+        val published = state(0f, 100.0, "lanes" to "4", "lanes:forward" to "2", "lanes:backward" to "2")
+        assertEquals("published data comes first", "2 車道" to 0, published.note to published.viewed)
+    }
+
     @Test fun busAndScooterLanes() {
         val bus = road(0.0, 0.0, 9.0, "oneway" to "yes", "lanes" to "3", "bus:lanes" to "designated||", "access:lanes" to "no||")
         assertEquals(listOf(true, false, false), bus.lanesFor(false).map { it.busOnly })

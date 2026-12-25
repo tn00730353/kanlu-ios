@@ -17,7 +17,7 @@ class EngineTest {
     private var now = 1_000_000L
 
     @Before fun clean() {
-        Store.clear()
+        Store.clear(emptySet())
         Files.folder = kotlin.io.path.createTempDirectory("kanlu").toFile()
         Files.assets = "../iosApp/Assets"
     }
@@ -93,7 +93,7 @@ class EngineTest {
         assertEquals(d.cameras.size, again.cameras.size)
         // 下載的檔案壞掉時退回內建的
         Files.folder.listFiles()!!.forEach { it.writeBytes(ByteArray(10)) }
-        Store.clear()
+        Store.clear(emptySet())
         assertTrue(MapData().apply { refresh() }.cameras.size > 3000)
     }
 

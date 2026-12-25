@@ -34,7 +34,8 @@ class HookTurnWatcher {
 
         /** 依目前這條路判斷，沒有紀錄就不提醒；公告開放直接左轉的路口一律不提醒 */
         fun judge(place: RoadState?, at: Crossing): HookTurn {
-            val lanes = place?.takeIf { !it.unsure }?.lanes.orEmpty()
+            // 航照判讀的車道只供參考，不拿來判斷規定
+            val lanes = place?.takeIf { !it.unsure && it.viewed == 0 }?.lanes.orEmpty()
             return when {
                 at.twoStage -> HookTurn.REQUIRED
                 at.direct -> HookTurn.NONE

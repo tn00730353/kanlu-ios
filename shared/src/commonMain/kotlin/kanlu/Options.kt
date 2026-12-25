@@ -25,7 +25,22 @@ object Options {
     var music by Number("music", 0)
     /** 1 表示偵測時螢幕保持開啟 */
     var keepScreen by Number("keepScreen", 1)
-    var dialMax by Number("dialMax", 160)
+    /** 1 表示播報前先放 0.7 秒靜音，喚醒藍牙耳機 */
+    var bluetoothLead by Number("bluetoothLead", 0)
+    /** 1 表示行駛頁的風隨車速流動 */
+    var wind by Number("wind", 1)
+    /** 平常的風是什麼顏色：0 銀、1 藍、2 綠、3 紫 */
+    var windColor by Number("windColor", 0)
+    /** 玻璃：0 通透、1 標準、2 霧面 */
+    var glass by Number("glass", 0)
+    /** 動態島與鎖定畫面：0 關閉、1 顯示、2 接近測速點時自動展開 */
+    var island by Number("island", 2)
+
+    /** 恢復所有調整項目；標記的測速點與下載的圖資保留 */
+    fun reset() {
+        Store.clear(setOf("marked", "roadsFile"))
+        cached = null
+    }
 
     fun tone(t: Tone) = Store.int("tone_${t.key}", 0)
     fun setTone(t: Tone, style: Int) = Store.set("tone_${t.key}", style)

@@ -1,0 +1,29 @@
+package kanlu
+
+/** 使用者自己標記的測速點。只存在手機內，更新圖資時不會被清除 */
+class UserPoints {
+    companion object {
+        const val NAME = "我的標記"
+
+        fun encode(points: List<SpeedCamera>) =
+            points.joinToString("\n") { listOf(it.lat, it.lon, it.limit, it.heading ?: "", it.kind.name, it.address).joinToString("\t") }
+
+        fun decode(text: String): List<SpeedCamera> = text.lines().mapNotNull { line ->
+            val f = line.split('\t')
+            if (f.size < 6) return@mapNotNull null
+            runCatching { SpeedCamera(f[0].toDouble(), f[1].toDouble(), f[2].toInt(), f[5], f[3].toIntOrNull(), CamKind.valueOf(f[4])) }.getOrNull()
+        }
+    }
+
+    var marked: List<SpeedCamera> = decode(Store.text("marked", ""))
+        private set
+
+    fun add(camera: SpeedCamera) = save(marked + camera)
+
+    fun remove(camera: SpeedCamera) = save(marked.filter { it !== camera })
+
+    private fun save(points: List<SpeedCamera>) {
+        marked = points
+        Store.set("marked", encode(points))
+    }
+}

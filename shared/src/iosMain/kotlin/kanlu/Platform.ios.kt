@@ -71,6 +71,10 @@ actual object Store {
     actual fun set(key: String, value: Int) = d.setInteger(value.convert(), key)
     actual fun text(key: String, default: String): String = d.stringForKey(key) ?: default
     actual fun set(key: String, value: String) = d.setObject(value, key)
+    actual fun clear(keep: Set<String>) {
+        val own = d.persistentDomainForName(NSBundle.mainBundle.bundleIdentifier ?: return) ?: return
+        own.keys.forEach { if (it is String && it !in keep) d.removeObjectForKey(it) }
+    }
 }
 
 actual object Files {

@@ -61,6 +61,8 @@ expect object Store {
     fun set(key: String, value: Int)
     fun text(key: String, default: String): String
     fun set(key: String, value: String)
+    /** 清除 [keep] 以外的全部設定 */
+    fun clear(keep: Set<String>)
 }
 
 /** 內建與下載的檔案 */

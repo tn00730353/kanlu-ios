@@ -327,6 +327,17 @@ object SpeedCameras {
 
     private val AREA = Regex("^(?:..[縣市])?(?:[^路街道]{1,3}?[區鄉鎮市])?")
 
+    /** 沿 [path] 走會經過的測速點，由近到遠；[near] 為已經在提醒的。同一處重複登錄的只留一筆 */
+    fun along(cameras: List<SpeedCamera>, path: RoutePath, near: List<Match> = emptyList()): List<Match> {
+        val found = near + cameras.filter { cam -> near.none { it.camera === cam } }.mapNotNull { cam ->
+            val (meters, way) = path.locate(cam.lat, cam.lon) ?: return@mapNotNull null
+            Match(cam, meters.toInt()).takeIf { cam.heading == null || angleBetween(cam.heading.toFloat(), way) <= 120 }
+        }
+        val shown = ArrayList<Match>()
+        for (next in found.sortedBy { it.meters }) if (shown.none { it.camera.sign == next.camera.sign && next.meters - it.meters < 80 }) shown += next
+        return shown
+    }
+
     /** 目前行駛中的移動式測速路段：須在路寬內且行進方向與道路平行。 */
     fun roadAt(roads: List<MobileRoad>, lat: Double, lon: Double, bearing: Float): MobileRoad? {
         val kx = METERS_PER_DEGREE * cos(toRadians(lat))

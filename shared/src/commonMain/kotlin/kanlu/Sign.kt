@@ -3,13 +3,13 @@ package kanlu
 
 /** 偵測對象的名稱、圖示與語音；科技執法依公告的取締項目細分。 */
 enum class Sign(val title: String, val icon: String, val color: Int, /** 科技執法的語音 */ val clip: String = "", val note: String = "") {
-    FIXED("固定式測速照相", "fixed", 0xFF8FD8FF.toInt()),
-    TUNNEL("隧道測速照相", "tunnel", 0xFF8FD8FF.toInt()),
-    RED_SPEED("闖紅燈及測速照相", "redspeed", 0xFFFF4D4D.toInt()),
-    RED("闖紅燈照相", "light", 0xFFFF4D4D.toInt()),
+    FIXED("固定式測速照相", "fixed", 0xFFE3EDF1.toInt()),
+    TUNNEL("隧道測速照相", "tunnel", 0xFFE3EDF1.toInt()),
+    RED_SPEED("闖紅燈及測速照相", "redspeed", 0xFFFF5A52.toInt()),
+    RED("闖紅燈照相", "light", 0xFFFF5A52.toInt()),
     SECTION("區間測速", "section", 0xFFB3A2FF.toInt()),
-    MOBILE("移動式測速照相", "van", 0xFFFFB84D.toInt()),
-    ROAD("移動式測速路段", "road", 0xFFFFB84D.toInt()),
+    MOBILE("移動式測速照相", "van", 0xFFFFB648.toInt()),
+    ROAD("移動式測速路段", "road", 0xFFFFB648.toInt()),
     TECH("路口違規", "tech", 0xFF62DFA3.toInt(), "tech", "請依號誌標線行駛"),
     TECH_RAIL("闖越平交道", "tech_rail", 0xFF62DFA3.toInt(), "tech_rail", "平交道路段，請小心行駛"),
     TECH_LRT("輕軌路口", "tech_lrt", 0xFF62DFA3.toInt(), "tech_lrt", "請依號誌行駛"),

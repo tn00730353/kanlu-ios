@@ -45,6 +45,11 @@ class MapData(private val changed: () -> Unit = {}) {
         private set
     val roadsDate get() = roadPack?.date ?: 0L
     val roadCount get() = roadPack?.count ?: 0
+    var roadsSize = 0L
+        private set
+    /** 測速照相、區間、移動式、科技執法各有幾處 */
+    var counts = listOf(0, 0, 0, 0)
+        private set
 
     private var official: List<SpeedCamera> = emptyList()
     private var extra: List<SpeedCamera> = emptyList()
@@ -82,7 +87,10 @@ class MapData(private val changed: () -> Unit = {}) {
         }
     }
 
-    private fun say(text: String) = onMain { result = text }
+    private fun say(text: String) = onMain {
+        result = text
+        Diary.note("圖資：$text")
+    }
 
     private fun report(name: String, from: Int, to: Int, got: Long, all: Long) = onMain {
         step = "$name・${sizeText(got)}" + if (all > 0) " / ${sizeText(all)}" else ""
@@ -113,10 +121,14 @@ class MapData(private val changed: () -> Unit = {}) {
         val (on, later) = extra.partition { it.startedBy(day) }
         val all = SpeedCameras.merge(list, on) + mobile
         val pending = SpeedCameras.pending(later, all)
+        val number = all.groupingBy { it.kind }.eachCount()
+        val groups = listOf(listOf(CamKind.FIXED, CamKind.RED_SPEED, CamKind.RED), listOf(CamKind.SECTION), listOf(CamKind.MOBILE), listOf(CamKind.TECH))
+            .map { kinds -> kinds.sumOf { number[it] ?: 0 } }
         official = list
         publishedOn = day
         onMain {
             cameras = all
+            counts = groups
             upcoming = pending
             camerasDate = date
             changed()
@@ -149,10 +161,16 @@ class MapData(private val changed: () -> Unit = {}) {
 
     private fun loadRoads() {
         val packed = RoadPack.Reader(Files.bundled("roads.bin"))
-        val saved = Store.text("roadsFile", "").takeIf { it.isNotEmpty() }?.let { runCatching { RoadPack.Reader(Files.saved(it)) }.getOrNull() }
-        val best = if (saved != null && saved.date > packed.date) saved else packed
+        val name = Store.text("roadsFile", "")
+        val saved = if (name.isEmpty()) null else runCatching { RoadPack.Reader(Files.saved(name)) }.getOrNull()
+        val newer = saved != null && saved.date > packed.date
+        val best = if (newer) saved!! else packed
+        val size = Files.size(if (newer) Files.saved(name) else Files.bundled("roads.bin"))
         roadsAt = best.date
-        onMain { roadPack = best }
+        onMain {
+            roadPack = best
+            roadsSize = size
+        }
     }
 
     /** 三份各自更新，其中一份連不上不影響其他的 */
@@ -228,7 +246,10 @@ class MapData(private val changed: () -> Unit = {}) {
         Store.set("roadsFile", name)
         if (before.isNotEmpty() && before != name) Files.delete(Files.saved(before))
         roadsAt = pack.date
-        onMain { roadPack = pack }
+        onMain {
+            roadPack = pack
+            roadsSize = data.size.toLong()
+        }
         return data.size.toLong()
     }
 }

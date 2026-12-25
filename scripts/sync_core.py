@@ -84,6 +84,4 @@ for name in ('AlertPlannerTest.kt', 'SpeedCamerasTest.kt', 'RoadsTest.kt', 'Rout
     t = (TEST / name).read_text().replace('package com.dylan.bandnav', 'package kanlu', 1).replace('src/main/assets', '../iosApp/Assets')
     t = re.sub(r'((?:java\.io\.)?File\("[^"]*"\))\.inputStream\(\)\.use\((SpeedCameras::\w+)\)', r'\1.readBytes().let(\2)', t)
     t = re.sub(r'RoadPack\.Reader\((File\("[^"]*"\)|file)\)', r'RoadPack.Reader(\1.path)', t).replace('RoadPack.Writer(', 'PackWriter(')
-    # 自訂測速點還沒搬到 iPhone
-    t = re.sub(r'\n    @Test fun \w+\(\) \{\n(?:(?!\n    \}\n).)*UserPoints\..*?\n    \}\n', '\n', t, flags=re.S)
     (ROOT / 'jvmTest/kotlin/kanlu' / name).write_text(t)

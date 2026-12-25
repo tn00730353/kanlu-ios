@@ -100,6 +100,17 @@ class AlertPlannerTest {
         assertEquals(1, drive(listOf(cam(600.0)), 700, 58, options = QUIET.copy(overRepeat = 0)).said.count { "over_50" in it })
     }
 
+    @Test fun userPointsAndTrip() {
+        val points = listOf(SpeedCamera(22.6, 120.3, 60, UserPoints.NAME, 90, CamKind.MOBILE), SpeedCamera(22.7, 120.4, 0, UserPoints.NAME, null, CamKind.TECH))
+        val back = UserPoints.decode(UserPoints.encode(points))
+        assertEquals(points.map { listOf(it.lat, it.lon, it.limit, it.heading, it.kind) }, back.map { listOf(it.lat, it.lon, it.limit, it.heading, it.kind) })
+        assertTrue(UserPoints.decode("").isEmpty() && UserPoints.decode("broken\tline").isEmpty())
+        val trip = Trip()
+        for (i in 0..60) trip.add(lat + i * 10.0 / 111_320, lon, 36, i * 1000L)
+        assertEquals(600.0, trip.meters, 1.0); assertEquals(36, trip.averageSpeed)
+        val before = trip.meters; trip.add(lat, lon, 0, 61_000); assertEquals("GPS drift while parked", before, trip.meters, 0.0)
+        assertEquals(90f, SpeedCameras.azimuth(lat, lon, lat, lon + .01), .1f); assertEquals(180f, SpeedCameras.azimuth(lat, lon, lat - .01, lon), .1f)
+    }
 
     @Test fun overspeedRespectsToleranceAndRepeats() {
         val fast = drive(listOf(cam(600.0)), 700, 58)

@@ -60,7 +60,7 @@ class RouteFinder(private val near: (Double, Double) -> List<Road>) {
     private companion object {
         const val AFTER_TURN = 1000.0
         const val MAX_LINK = 800.0
-        const val MAX_STEPS = 400
+        const val MAX_STEPS = 1000
         /** 沒有導航路線時，沿目前這條路往前看多遠 */
         const val AHEAD = 1150.0
     }
@@ -102,8 +102,11 @@ class RouteFinder(private val near: (Double, Double) -> List<Road>) {
         return RoutePath(pathLats.toDoubleArray(), pathLons.toDoubleArray(), turnAt, lats[size - 1], lons[size - 1])
     }
 
-    /** 沒有導航指示時：沿目前這條路往前，走到路名改變或遇到分岔為止。彎路上用它算距離才準。 */
-    fun ahead(state: RoadMatcher.Position, lat: Double, lon: Double): RoutePath? {
+    /**
+     * 沒有導航指示時：沿目前這條路往前，走到路名改變或沒有直行的路為止。彎路上用它算距離才準。
+     * [through] 為 true 時路名改變（博愛一路接博愛二路）仍繼續直行。
+     */
+    fun ahead(state: RoadMatcher.Position, lat: Double, lon: Double, reach: Double = AHEAD, through: Boolean = false): RoutePath? {
         val name = label(state.road)
         if (name.isEmpty()) return null
         val step = if (state.reverse) -1 else 1
@@ -117,8 +120,9 @@ class RouteFinder(private val near: (Double, Double) -> List<Road>) {
         val t = if (size == 0.0) 0.0 else (((lon - first.lon) * k * dx + (lat - first.lat) * dy) / size).coerceIn(0.0, 1.0)
         val start = first.lat + t * dy to first.lon + t * (next.lon - first.lon)
         val points = arrayListOf(next)
-        points += follow(next, AHEAD) { label(it) == name }
-        while (points.isNotEmpty() && label(points.last().road) != name) points.removeAt(points.size - 1)
+        // 正在這段路的最後一小節時，要先接到下一段
+        points += follow(depart(next, first.bearing()!!) ?: next, reach) { through || label(it) == name }
+        while (!through && points.isNotEmpty() && label(points.last().road) != name) points.removeAt(points.size - 1)
         if (points.isEmpty()) return null
         val lats = doubleArrayOf(start.first) + points.map { it.lat }
         val lons = doubleArrayOf(start.second) + points.map { it.lon }

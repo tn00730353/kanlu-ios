@@ -47,6 +47,10 @@ class Engine(val data: MapData, private val speech: Speech, private val clock: (
         private const val MAX_LAG = 2.0
         /** 停著不動多久就自動停止，省電 */
         const val STILL_MS = 20 * 60_000L
+        /** 「前方」清單沿路看多遠（公尺） */
+        private const val FAR = 10_000.0
+        /** 低於這個車速時行進方向不準 */
+        private const val HEADING_KMH = 12
     }
 
     var running = false
@@ -57,8 +61,13 @@ class Engine(val data: MapData, private val speech: Speech, private val clock: (
         private set
     var place: RoadState? = null
         private set
+    /** [place] 更新的時間，開機起的毫秒數；畫面用來補上兩次定位之間的移動 */
+    var placeAt = 0L
+        private set
     var trip = Trip()
         private set
+    /** 使用者自己標記的測速點 */
+    val points = UserPoints()
     private var limit = 0
     private var last: Fix? = null
     private var lastFixAt = 0L
@@ -69,12 +78,18 @@ class Engine(val data: MapData, private val speech: Speech, private val clock: (
     private val matcher = RoadMatcher()
     private val steady = SteadyRoad()
     private val finder = RouteFinder { lat, lon -> data.tile(lat, lon).roads }
+    /** 目前正在提醒的測速點 */
+    private var shown: SpeedCameras.Match? = null
+    private var joined: List<SpeedCamera> = emptyList()
+    private var joinedFrom: Pair<List<SpeedCamera>, List<SpeedCamera>>? = null
 
     val hasFix get() = lastFixAt > 0 && clock() - lastFixAt < FIX_TIMEOUT_MS
     val status get() = if (!running) "待命" else if (hasFix) "偵測中" else "GPS 定位中"
     /** 畫面上的速限牌：前方測速點有寫的優先，其次為目前路段；0 表示不知道 */
-    val shownLimit get() = listOf(info?.limit, if (running) planner.currentRoad?.limit else null).firstOrNull { it != null && it > 0 } ?: limit
+    val shownLimit get() = listOf(info?.limit, road?.limit).firstOrNull { it != null && it > 0 } ?: limit
     val shownSlow get() = info?.slow ?: 0
+    /** 正在移動式測速的常設路段上 */
+    val road get() = if (running) planner.currentRoad else null
     val following get() = if (running) tracker.following else emptyList()
     val over get() = info?.over == true
 
@@ -83,10 +98,12 @@ class Engine(val data: MapData, private val speech: Speech, private val clock: (
         running = true
         trip = Trip()
         lastMovingAt = clock()
+        Diary.note("開始偵測，${if (Options.moto) "機車" else "汽車"}，測速點 ${data.cameras.size}")
     }
 
     fun stop() {
         if (!running) return
+        Diary.note("停止偵測，${trip.kilometers} 公里")
         running = false
         lastFixAt = 0
         last = null
@@ -102,6 +119,7 @@ class Engine(val data: MapData, private val speech: Speech, private val clock: (
         info = null
         place = null
         limit = 0
+        shown = null
         matcher.reset()
         steady.reset()
     }
@@ -113,6 +131,7 @@ class Engine(val data: MapData, private val speech: Speech, private val clock: (
             clear()
             if (announced) {
                 announced = false
+                Diary.note("定位中斷")
                 speech.play(Cue(listOf("gps_lost")))
             }
         }
@@ -128,6 +147,7 @@ class Engine(val data: MapData, private val speech: Speech, private val clock: (
         last = fix
         if (!announced) {
             announced = true
+            Diary.note("定位完成，誤差 ${fix.accuracy.toInt()} 公尺")
             speech.play(Cue(listOf("gps_ok")))
         }
         val kmh = fix.speed?.let { round(it * 3.6).toInt() }
@@ -137,19 +157,52 @@ class Engine(val data: MapData, private val speech: Speech, private val clock: (
         trip.add(fix.lat, fix.lon, kmh, now)
         val seen = matcher.update(data::tile, fix.lat, fix.lon, bearing, kmh, fix.accuracy.toFloat())
         place = steady.update(seen, bearing != null && kmh != null && kmh >= RoadMatcher.MIN_KMH, walked, bearing)
+        placeAt = now
+        Diary.state("道路", place?.title.orEmpty())
+        Diary.state("車速", if (kmh == null) "讀不到" else "正常")
         val street = if (bearing != null && kmh != null) matcher.position?.let { finder.ahead(it, fix.lat, fix.lon) } else null
         val mode = Options.mode
-        val match = tracker.update(data.cameras, fix.lat, fix.lon, bearing, kmh, null, lag, street) { Options.isOn(it.kind) && it.appliesTo(mode) }
-        val road = if (bearing != null && kmh != null && kmh >= 12 && Options.isOn(CamKind.MOBILE)) SpeedCameras.roadAt(data.roads, fix.lat, fix.lon, bearing) else null
-        limit = SpeedCameras.limitNow(data.cameras, place, fix.lat, fix.lon).value
+        val cameras = cameras()
+        val match = tracker.update(cameras, fix.lat, fix.lon, bearing, kmh, null, lag, street, ::wanted)
+        shown = match
+        val road = if (bearing != null && kmh != null && kmh >= HEADING_KMH && Options.isOn(CamKind.MOBILE)) SpeedCameras.roadAt(data.roads, fix.lat, fix.lon, bearing) else null
+        limit = SpeedCameras.limitNow(cameras, place, fix.lat, fix.lon).value
         val result = planner.update(match, tracker.passed, road, fix.lat, fix.lon, kmh, mode, Options.alerts, now, tracker.beside, tracker.together, lag)
         info = result.info
-        result.cues.forEach { speech.play(it) }
+        result.cues.forEach {
+            if (!it.quiet) Diary.note("播報 ${it.clips.joinToString(" ")}")
+            speech.play(it)
+        }
     }
 
-    /** 半徑內各種測速點的數量，供設定頁確認圖資有載入 */
-    fun nearby(radius: Double): Int {
-        val here = last ?: return 0
-        return data.cameras.count { abs(it.lat - here.lat) < radius / 111_000 && SpeedCameras.meters(here.lat, here.lon, it.lat, it.lon) <= radius }
+    /** 公開資料加上使用者標記的測速點 */
+    private fun cameras(): List<SpeedCamera> {
+        val from = data.cameras to points.marked
+        if (joinedFrom?.first !== from.first || joinedFrom?.second !== from.second) {
+            joinedFrom = from
+            joined = from.first + from.second
+        }
+        return joined
+    }
+
+    private fun wanted(camera: SpeedCamera) = Options.isOn(camera.kind) && camera.appliesTo(Options.mode)
+
+    /** 沿目前這條路往前會遇到的測速點，由近到遠。畫面需要時才算 */
+    fun ahead(): List<SpeedCameras.Match> {
+        val here = last ?: return emptyList()
+        if (!running || !hasFix) return emptyList()
+        val near = listOfNotNull(shown) + tracker.following
+        val path = matcher.position?.let { finder.ahead(it, here.lat, here.lon, FAR, through = true) } ?: return near
+        val reach = FAR / 111_000
+        return SpeedCameras.along(cameras().filter { abs(it.lat - here.lat) < reach && wanted(it) }, path, near)
+    }
+
+    /** 在目前位置標記測速點；行進中會記住方向，對向不提醒。@return 沒有定位時為 false */
+    fun mark(kind: CamKind, limit: Int): Boolean {
+        val here = last?.takeIf { running && hasFix } ?: return false
+        val heading = here.course?.takeIf { (speed ?: 0) >= HEADING_KMH }?.toInt()
+        points.add(SpeedCamera(here.lat, here.lon, limit, UserPoints.NAME, heading, kind))
+        speech.play(Cue(listOf("sfx_detect", "marked")))
+        return true
     }
 }

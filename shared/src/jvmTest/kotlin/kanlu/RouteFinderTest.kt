@@ -87,6 +87,19 @@ class RouteFinderTest {
         assertEquals(45, seen(cam(20, 450))!! / 10)
     }
 
+    /** 「前方」清單：路名換了仍沿直行的路列出，由近到遠，不含岔路與對向 */
+    @Test fun listsCamerasAlongTheRoad() {
+        val all = listOf(road("博愛一路", 0 to -200, 0 to 800), road("博愛二路", 0 to 800, 0 to 3000), road("同盟路", -900 to 800, 0 to 800, 900 to 800))
+        val m = RoadMatcher()
+        m.update({ _, _ -> Tile(all) }, lat, lon, 0f, 50, 5f)
+        val finder = RouteFinder { _, _ -> all }
+        fun cam(x: Int, y: Int, heading: Int?, kind: CamKind = CamKind.FIXED) = SpeedCamera(n(y.toDouble()), e(x.toDouble()), 50, "x", heading, kind)
+        val cams = listOf(cam(5, 2400, 0), cam(500, 805, null), cam(5, 1500, 180), cam(-5, 600, null), cam(5, 640, 0), cam(5, -100, null), cam(5, 1500, 0, CamKind.TECH))
+        fun seen(through: Boolean) = SpeedCameras.along(cams, finder.ahead(m.position!!, lat, lon, 10_000.0, through)!!).map { (it.meters + 5) / 10 }
+        assertEquals(listOf(60, 150, 240), seen(true))
+        assertEquals(listOf(60), seen(false))
+    }
+
     /** 沿真實道路行駛，比較顯示的距離與實際還要走的路 */
     @Test fun distanceFollowsRealRoads() {
         val reader = RoadPack.Reader(File("../iosApp/Assets/roads.bin").path)

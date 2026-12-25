@@ -22,7 +22,7 @@ actual object Store {
     actual fun set(key: String, value: Int) { map[key] = value }
     actual fun text(key: String, default: String): String = map[key] as? String ?: default
     actual fun set(key: String, value: String) { map[key] = value }
-    fun clear() = map.clear()
+    actual fun clear(keep: Set<String>) { map.keys.retainAll(keep) }
 }
 
 actual object Files {
