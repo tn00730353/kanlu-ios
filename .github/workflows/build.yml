@@ -1,11 +1,17 @@
 name: IPA
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: 主機
+        type: choice
+        options: [macos-26, macos-15]
+        default: macos-26
 permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -17,6 +23,11 @@ jobs:
             ~/.konan
             ~/.gradle/caches
           key: kotlin-${{ hashFiles('**/*.gradle.kts') }}
+      - name: 選用最新的 Xcode
+        run: |
+          ls -d /Applications/Xcode*.app
+          X=$(ls -d /Applications/Xcode_[0-9]*.app | grep -viE 'beta|rc' | sort -V | tail -1)
+          sudo xcode-select -s "$X" && xcodebuild -version && xcrun --sdk iphoneos --show-sdk-version
       - name: 核心測試與編譯
         run: ./gradlew :shared:jvmTest :shared:linkReleaseFrameworkIosArm64
       - name: 編譯 App（不簽章）
