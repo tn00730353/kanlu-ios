@@ -29,6 +29,8 @@ enum Page: Int { case drive, voice, settings }
     var settings: Options { Options.shared }
 
     private func refresh() {
+        // 核心還在建立時就會先通知一次
+        guard app != nil else { return }
         version &+= 1
         island.update(self)
     }

@@ -1,6 +1,7 @@
 #!/bin/bash
 # 在模擬器裡開各個畫面並截圖。用法：shots.sh <Kualo.app> <輸出資料夾>
 set -uo pipefail
+bad=0
 APP=$1; OUT=$2; ID=com.dylan.kualo.ios; mkdir -p "$OUT"
 D=$(xcrun simctl list devices available -j | python3 -c "
 import json,sys
@@ -10,7 +11,7 @@ xcrun simctl boot "$D"; xcrun simctl bootstatus "$D" -b > /dev/null
 xcrun simctl status_bar "$D" override --time 9:41 --batteryLevel 100 --batteryState charged
 xcrun simctl install "$D" "$APP" || exit 1
 xcrun simctl privacy "$D" grant location-always $ID
-shot() { sleep "${WAIT:-3}"; xcrun simctl io "$D" screenshot "$OUT/$1.png" > /dev/null 2>&1; xcrun simctl spawn "$D" launchctl list | grep -q $ID || echo "✗ $1 沒有在執行"; }
+shot() { sleep "${WAIT:-3}"; xcrun simctl io "$D" screenshot "$OUT/$1.png" > /dev/null 2>&1; xcrun simctl spawn "$D" launchctl list | grep -q $ID || { echo "✗ $1 沒有在執行"; bad=1; }; }
 open() { xcrun simctl launch --terminate-running-process "$D" $ID "$@" > /dev/null; }
 open; WAIT=12 shot idle
 open -demo near -ride 1; shot near
@@ -23,3 +24,4 @@ for l in timing over tones kinds samples manner; do open -page voice -layer $l -
 for l in auto look island roads upcoming about access; do open -page settings -layer $l -ride 1 -windColor 4; shot s_$l; done
 xcrun simctl spawn "$D" log show --last 6m --predicate 'process == "Kualo" AND messageType >= 16' --style compact 2>/dev/null | tail -60 > "$OUT/log.txt"
 cp ~/Library/Logs/DiagnosticReports/Kualo* "$OUT/" 2>/dev/null; ls "$OUT"
+exit $bad
