@@ -2,7 +2,7 @@ import Kanlu
 import SwiftUI
 
 struct DriveView: View {
-    static let tones: [UInt32] = [0xDBEBF2, 0x9FD4FF, 0x9EE6C4, 0xC3B6FF] + Ride.entries.dropFirst().map { UInt32($0.tone) }
+    static let tones: [UInt32] = Tint.entries.map { UInt32($0.tone) }
     @EnvironmentObject private var model: Model
     @Environment(\.scenePhase) private var phase
     @State private var stage = CGRect.zero

@@ -14,12 +14,12 @@ xcrun simctl privacy "$D" grant location-always $ID
 shot() { sleep "${WAIT:-3}"; xcrun simctl io "$D" screenshot "$OUT/$1.png" > /dev/null 2>&1; l=$(xcrun simctl spawn "$D" launchctl list); [[ $l == *$ID* ]] || { echo "✗ $1 沒有在執行"; bad=1; }; }
 open() { xcrun simctl launch --terminate-running-process "$D" $ID "$@" > /dev/null; }
 open; WAIT=12 shot idle
-open -demo near -color 4; shot near
-open -demo over -color 6; shot over
-open -demo walk -color 7; shot walk
+open -demo near -color 0; shot near
+open -demo over -color 3; shot over
+open -demo walk -color 3; shot walk
 open -demo wait -color 0; shot wait
 xcrun simctl launch "$D" com.apple.Preferences > /dev/null; shot island
-for p in voice settings; do open -page $p -color 7; shot $p; done
+for p in voice settings; do open -page $p -color 3; shot $p; done
 for l in timing over tones kinds samples manner; do open -page voice -layer $l -color 7; shot v_$l; done
 for l in auto island roads upcoming about access; do open -page settings -layer $l -color 4; shot s_$l; done
 xcrun simctl spawn "$D" log show --last 6m --predicate 'process == "Kualo" AND messageType >= 16' --style compact 2>/dev/null | tail -60 > "$OUT/log.txt"

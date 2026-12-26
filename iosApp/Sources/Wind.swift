@@ -182,9 +182,9 @@ fragment float4 wind(Spot at [[stage_in]], constant Uniforms &u [[buffer(0)]]) {
     haze *= 1.0 - 0.6 * clear;
     float2 nose = float2(q.x * 2.1, (q.y + 0.36) * 3.4);
     float3 c = mix(float3(0.075, 0.092, 0.105), float3(0.036, 0.046, 0.054), smoothstep(0.0, 1.9, p.y));
-    float3 mist = mix(float3(0.74, 0.80, 0.83), tone, 0.55);
+    float3 mist = mix(float3(0.74, 0.80, 0.83), tone, 0.95) * 0.95;
     c += mist * (fog * (0.13 + 0.22 * v) * mix(0.4, 1.0, calm) + haze * (0.10 + 0.07 * v) * mix(0.45, 1.0, calm) + tail * haze * (0.04 + 0.22 * v));
-    c += mix(float3(1.0), tone, 0.35) * lines * calm * (0.02 + 0.36 * v);
+    c += mix(float3(1.0), tone, 0.8) * lines * calm * (0.02 + 0.36 * v);
     c += tone * exp(-dot(nose, nose)) * (0.03 + 0.22 * v) * (0.55 + 0.45 * fog);
     c *= mix(1.0, 0.52, smoothstep(centre + 0.29, centre + 0.84, p.y));
     c += (hash(place) - 0.5) / 170.0;

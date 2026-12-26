@@ -25,6 +25,6 @@ for name in sorted(SIGNS | {'mode_car', 'mode_moto'}):
     box.mkdir(exist_ok=True)
     (box / f'{name}.svg').write_text(f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {v.get(A + "viewportWidth")} {v.get(A + "viewportHeight")}">{"".join(out)}</svg>\n')
     (box / 'Contents.json').write_text(json.dumps({'images': [{'filename': f'{name}.svg', 'idiom': 'universal'}], 'info': {'author': 'xcode', 'version': 1},
-                                                   'properties': {'preserves-vector-representation': True, 'template-rendering-intent': 'original' if name.startswith('mode') else 'template'}}, indent=1) + '\n')
+                                                   'properties': {'preserves-vector-representation': True, 'template-rendering-intent': 'template'}}, indent=1) + '\n')
     print(name, end=' ')
 print()

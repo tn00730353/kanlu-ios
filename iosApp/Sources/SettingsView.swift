@@ -73,37 +73,41 @@ struct AutoPage: View {
     }
 }
 
-/// 風的顏色；選車色時，機車模式的圖案也換成那一台
+/// 風的顏色
 private struct Colors: View {
     @EnvironmentObject private var model: Model
 
     var body: some View {
         let now = Int(model.settings.color)
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 10) {
             Named(name: "顏色")
-            HStack(spacing: 0) {
-                ForEach(Array(DriveView.tones.enumerated()), id: \.offset) { i, tone in
-                    Dot(color: Color(hex: tone), on: i == now, label: "顏色 \(i + 1)") { model.touch { model.settings.color = Int32(i) } }.frame(maxWidth: .infinity)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 4), spacing: 8) {
+                ForEach(Array(Tint.entries.enumerated()), id: \.offset) { i, tint in
+                    Swatch(color: Color(hex: UInt32(tint.tone)), name: tint.label, on: i == now) { model.touch { model.settings.color = Int32(i) } }
                 }
             }
         }
     }
 }
 
-/// 圓形色點
-private struct Dot: View {
+/// 圓形色點與名稱
+private struct Swatch: View {
     let color: Color
+    let name: String
     let on: Bool
-    let label: String
     let act: () -> Void
 
     var body: some View {
         Button(action: act) {
-            Circle().fill(LinearGradient(colors: [color, color.mix(with: .black, by: 0.28)], startPoint: .topLeading, endPoint: .bottomTrailing)).frame(width: 24, height: 24)
-                .padding(4).overlay { Circle().strokeBorder(on ? Hud.white : .white.opacity(0.2), lineWidth: on ? 2 : 0.8) }
-                .frame(width: 40, height: 44).contentShape(.rect)
+            VStack(spacing: 2) {
+                Circle().fill(LinearGradient(colors: [color, color.mix(with: .black, by: 0.28)], startPoint: .topLeading, endPoint: .bottomTrailing)).frame(width: 26, height: 26)
+                    .padding(4).overlay { Circle().strokeBorder(on ? Hud.white : .white.opacity(0.2), lineWidth: on ? 2 : 0.8) }
+                    .frame(height: 42)
+                Text(name).font(.system(size: 13)).foregroundStyle(on ? Hud.text : Hud.sub).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity).contentShape(.rect)
         }
-        .buttonStyle(Press()).accessibilityLabel(label).accessibilityAddTraits(on ? .isSelected : [])
+        .buttonStyle(Press()).accessibilityLabel(name).accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 

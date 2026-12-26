@@ -66,15 +66,14 @@ struct ModePill: View {
 
     var body: some View {
         let moto = model.settings.moto
-        let ride = model.settings.ride
         Button(action: change) {
             HStack(spacing: 10) {
                 ZStack {
                     // 舊的車往前開走，新的車跟著開進來
-                    Image(moto ? ride.icon : "mode_car").resizable().scaledToFit().frame(width: 45, height: 30).id(moto)
+                    Image(moto ? "mode_moto" : "mode_car").resizable().scaledToFit().foregroundStyle(Hud.text).frame(width: 28, height: 28).id(moto)
                         .transition(.asymmetric(insertion: .offset(x: -90), removal: .offset(x: 130)))
                 }
-                .frame(width: 45)
+                .frame(width: 28)
                 if open { Text(moto ? "機車模式" : "汽車模式").font(.system(size: 16, weight: .bold)).foregroundStyle(Hud.text).fixedSize().transition(.opacity) }
             }
             .padding(.leading, 10).padding(.trailing, open ? 16 : 10).frame(height: 48)
