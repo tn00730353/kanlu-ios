@@ -21,7 +21,22 @@ struct DriveActivity: ActivityAttributes {
         /// 接在後面的另一處
         var next = ""
 
+        /// 1 有聲音、-1 靜音中、0 播報方式設成靜音，不顯示開關
+        var sound = 0
+
         var near: Bool { (1...300).contains(meters) }
+    }
+}
+
+struct SoundIntent: LiveActivityIntent {
+    static let title: LocalizedStringResource = "開關聲音"
+    static let description = IntentDescription("打開或關閉這一趟的播報聲音。")
+
+    @MainActor func perform() async throws -> some IntentResult {
+        #if !WIDGET
+        Model.shared.app.toggleSound()
+        #endif
+        return .result()
     }
 }
 

@@ -51,6 +51,7 @@ struct AutoPage: View {
                 step(2, "選「App」，挑 Google Maps，勾「已打開」與「立即執行」")
                 step(3, "動作選看路的「開始偵測」")
             }
+            Hint(text: "這樣開始的會先靜音，要出聲就點右上角的喇叭，或動態島上的喇叭。")
             Hint(text: "停止也一樣：觸發條件改成「已關閉」，動作選「停止偵測」。")
             Primary(label: "打開捷徑") { if let url = URL(string: "shortcuts://") { openURL(url) } }.padding(.top, 18)
             if !model.app.always {

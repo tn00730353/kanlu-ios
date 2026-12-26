@@ -31,6 +31,11 @@ struct DriveView: View {
         .toolbar {
             if model.settings.voice == 2 {
                 ToolbarItem(placement: .topBarTrailing) { Button("靜音中", systemImage: "speaker.slash.fill") { model.path = [.manner] } }
+            } else if d.running {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { model.switchSound() } label: { Image(systemName: model.sounding ? "speaker.wave.2.fill" : "speaker.slash.fill").foregroundStyle(model.sounding ? Hud.text : Hud.amber).contentTransition(.symbolEffect(.replace)) }
+                        .accessibilityLabel(model.sounding ? "有聲音" : "靜音中").accessibilityHint(model.sounding ? "點兩下靜音" : "點兩下打開聲音")
+                }
             }
             if d.running {
                 ToolbarItem(placement: .topBarTrailing) { Button { model.app.stop() } label: { HStack(spacing: 6) { Image(systemName: "stop.fill"); Text("停止").fontWeight(.semibold) }.foregroundStyle(Hud.text) } }
@@ -48,7 +53,7 @@ struct DriveView: View {
 
     private var idle: some View {
         VStack(spacing: 0) {
-            Button { model.app.start() } label: { Text("開始").font(.system(size: 32, weight: .bold)).foregroundStyle(Hud.ink).frame(width: 180, height: 180).contentShape(.circle) }
+            Button { model.app.start(aloud: true) } label: { Text("開始").font(.system(size: 32, weight: .bold)).foregroundStyle(Hud.ink).frame(width: 180, height: 180).contentShape(.circle) }
                 .buttonStyle(.plain).glassEffect(.regular.tint(Hud.white).interactive(), in: .circle)
             Text(model.app.problem.isEmpty ? "按下開始偵測測速點" : model.app.problem).font(.system(size: 16)).foregroundStyle(Color(hex: 0xDFE5E8)).padding(.top, 38)
             if !model.app.problem.isEmpty {

@@ -55,6 +55,18 @@ enum Page: Int { case drive, voice, settings }
         refresh()
     }
 
+    var sounding: Bool {
+        #if targetEnvironment(simulator) || DEMO
+        if Demo.drive != nil { return !UserDefaults.standard.bool(forKey: "quiet") }
+        #endif
+        return app.sounding
+    }
+
+    func switchSound() {
+        app.toggleSound()
+        say(app.sounding ? "已打開聲音" : "這一趟靜音")
+    }
+
     /// 改了設定之後重畫
     func touch(_ change: () -> Void) {
         change()

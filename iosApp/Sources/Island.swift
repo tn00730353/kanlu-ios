@@ -39,6 +39,7 @@ import Kanlu
         s.meters = d.meters
         s.over = d.over
         s.road = d.place?.title ?? ""
+        s.sound = model.settings.voice == 2 ? 0 : model.sounding ? 1 : -1
         if let info, d.meters == 0 { s.detail = info.distanceText }
         if info != nil, let next = model.engine.following.first { s.next = "接著 \(next.camera.sign.title)" }
 
@@ -78,14 +79,14 @@ import Kanlu
 
 struct StartIntent: LiveActivityIntent {
     static let title: LocalizedStringResource = "開始偵測"
-    static let description = IntentDescription("開始偵測測速點。搭配「捷徑」的自動化，打開地圖時就會自動開始。")
+    static let description = IntentDescription("開始偵測測速點。搭配「捷徑」的自動化，打開地圖時就會自動開始；先靜音，要出聲再點喇叭。")
     static var supportedModes: IntentModes { [.background, .foreground(.dynamic)] }
 
     @MainActor func perform() async throws -> some IntentResult {
         let app = Model.shared.app!
         // 沒有「一律允許」時，系統只准在畫面上開始定位
         if !app.always { try await continueInForeground(alwaysConfirm: false) }
-        app.start()
+        app.start(aloud: false)
         return .result()
     }
 }

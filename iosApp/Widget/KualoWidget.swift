@@ -83,6 +83,10 @@ private struct Lines: View {
         return [state.title.isEmpty ? "" : state.road, slow, state.detail, state.next].filter { !$0.isEmpty }.joined(separator: "・")
     }
 
+    private func icon(_ name: String, _ color: Color) -> some View {
+        Image(systemName: name).font(.system(size: 13)).foregroundStyle(color).frame(width: 36, height: 36).background(.white.opacity(0.16), in: .circle)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if state.meters > 0 {
@@ -97,8 +101,11 @@ private struct Lines: View {
                 }
                 .lineLimit(1)
                 Spacer(minLength: 0)
-                Button(intent: StopIntent()) { Image(systemName: "stop.fill").font(.system(size: 13)).foregroundStyle(Hud.text).frame(width: 36, height: 36).background(.white.opacity(0.16), in: .circle) }
-                    .buttonStyle(.plain).accessibilityLabel("停止")
+                if state.sound != 0 {
+                    Button(intent: SoundIntent()) { icon(state.sound > 0 ? "speaker.wave.2.fill" : "speaker.slash.fill", state.sound > 0 ? Hud.text : Hud.amber) }
+                        .buttonStyle(.plain).accessibilityLabel(state.sound > 0 ? "靜音" : "打開聲音")
+                }
+                Button(intent: StopIntent()) { icon("stop.fill", Hud.text) }.buttonStyle(.plain).accessibilityLabel("停止")
             }
         }
     }

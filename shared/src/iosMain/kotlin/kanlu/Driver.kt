@@ -37,9 +37,23 @@ class Driver(private val changed: () -> Unit) {
         data.refresh()
     }
 
-    fun toggle() = if (engine.running) stop() else start()
+    /** 這一趟正在出聲 */
+    val sounding get() = voice.sounding
 
-    fun start() {
+    /** 開關這一趟的聲音 */
+    fun toggleSound() {
+        if (!engine.running) return
+        voice.sounding = !voice.sounding
+        Diary.note(if (voice.sounding) "打開聲音" else "靜音")
+        changed()
+    }
+
+    /**
+     * [aloud] 使用者在 App 裡按開始才出聲。「捷徑」帶起來的先靜音：
+     * 打開地圖不一定是要導航，而 iOS 不讓其他 App 知道地圖有沒有在導航。
+     */
+    fun start(aloud: Boolean) {
+        if (!engine.running) voice.sounding = aloud
         when (location.authorizationStatus) {
             kCLAuthorizationStatusNotDetermined -> {
                 listener.wanted = true
@@ -76,6 +90,7 @@ class Driver(private val changed: () -> Unit) {
         location.stopUpdatingLocation()
         location.allowsBackgroundLocationUpdates = false
         engine.stop()
+        voice.sounding = false
         awake()
         changed()
     }
@@ -101,7 +116,7 @@ class Driver(private val changed: () -> Unit) {
 
     fun setMoto(on: Boolean) {
         Options.moto = on
-        listen(listOf(if (on) "moto_mode" else "car_mode"))
+        voice.play(Cue(listOf(if (on) "moto_mode" else "car_mode")), false)
         changed()
     }
 
@@ -111,7 +126,7 @@ class Driver(private val changed: () -> Unit) {
         override fun locationManagerDidChangeAuthorization(manager: CLLocationManager) {
             if (wanted && manager.authorizationStatus != kCLAuthorizationStatusNotDetermined) {
                 wanted = false
-                start()
+                start(voice.sounding)
             } else {
                 check()
                 changed()
