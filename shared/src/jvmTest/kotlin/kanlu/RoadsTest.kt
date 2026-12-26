@@ -41,6 +41,26 @@ class RoadsTest {
         assertNull(RoadPack.encode(mapOf("highway" to "footway"), doubleArrayOf(1.0, 2.0), doubleArrayOf(1.0, 2.0)))
     }
 
+    /** 停著或分不出在哪一條時，只要路名確定就顯示；車道、速限不寫 */
+    @Test fun nameWithoutDirection() {
+        val main = road(0.0, 0.0, 500.0, "name" to "中山路", "oneway" to "yes", "lanes" to "2", "turn:lanes" to "left|through", "maxspeed" to "50")
+        fun parked(roads: List<Road>, x: Double, accuracy: Float = 5f) = RoadMatcher().update({ _, _ -> Tile(roads) }, north(100.0), east(x), null, 0, accuracy)
+        val s = parked(listOf(main), 6.0)!!
+        assertEquals("中山路", s.title); assertTrue(s.unsure && s.lanes.isEmpty() && s.limit == 0)
+        assertNull(parked(listOf(main), 30.0)); assertNull(parked(listOf(main), 6.0, 40f))
+        // 另一條路差不多近
+        assertNull(parked(listOf(main, road(14.0, 0.0, 500.0, "name" to "中山路2巷")), 6.0))
+        assertEquals("中山路", parked(listOf(main, road(30.0, 0.0, 500.0, "name" to "中山路2巷")), 6.0)!!.title)
+        val steady = SteadyRoad(); assertEquals("中山路", steady.update(s, false, 0.0)!!.title)
+        // 起步後換成完整的資料，再停下來不會退回只有路名
+        val full = drive(listOf(main), 100, 130); full.forEach { steady.update(it, true, 10.0, 0f) }
+        assertEquals(2, steady.shown!!.lanes.size); assertEquals(2, steady.update(s, false, 0.0)!!.lanes.size)
+        // 旁邊平行的是無名小路：路名確定，車道不確定
+        val both = drive(listOf(main, road(5.0, 0.0, 500.0)), 100, 120, x = 2.5).last()!!
+        assertEquals("中山路", both.title); assertTrue(both.unsure && both.lanes.isEmpty())
+        assertEquals("", drive(listOf(main, road(5.0, 0.0, 500.0, "name" to "民生路")), 100, 120, x = 2.5).last()!!.title)
+    }
+
     @Test fun twoWayRoads() {
         val total = road(0.0, 0.0, 500.0, "name" to "A", "highway" to "trunk", "lanes" to "4")
         // 只有雙向合計，不知道本向幾個車道

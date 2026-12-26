@@ -454,6 +454,9 @@ class RoadMatcher(/** 現在幾點，禁行時段用 */ private val hour: () -> 
         const val VIEWED = "參考級別車道級"
         private const val METERS_PER_DEGREE = 111_320.0
         const val MIN_KMH = 8
+        private const val BESIDE_ACCURACY = 25f
+        private const val BESIDE_METERS = 20.0
+        private const val BESIDE_CLEAR = 8.0
         private const val MAX_ANGLE = 35f
         private const val AMBIGUOUS = 7.0
         private const val LOOK_AHEAD = 60
@@ -497,7 +500,7 @@ class RoadMatcher(/** 現在幾點，禁行時段用 */ private val hour: () -> 
     /** [tile] 回傳某座標所在的圖資。 */
     fun update(tile: (Double, Double) -> Tile, lat: Double, lon: Double, bearing: Float?, kmh: Int?, accuracy: Float): RoadState? {
         // 停車或龜速時方向不可靠，沿用上一次的結果
-        if (bearing == null || kmh == null || kmh < MIN_KMH) return state
+        if (bearing == null || kmh == null || kmh < MIN_KMH) return state?.takeIf { it.title.isNotEmpty() } ?: beside(tile(lat, lon).roads, lat, lon, accuracy)
         val reach = 10.0 + accuracy.coerceIn(3f, 20f)
         val near = { a: Double, o: Double -> tile(a, o).roads }
         val hits = near(lat, lon).mapNotNull { hit(it, lat, lon, bearing, reach) }
@@ -516,7 +519,8 @@ class RoadMatcher(/** 現在幾點，禁行時段用 */ private val hour: () -> 
         val levelUnclear = rivals.any { it.road.level != best.road.level && (it.road.level == "高架" || best.road.level == "高架") }
         if (levelUnclear || rivals.any { label(it.road) != label(best.road) }) {
             position = null
-            state = RoadState("", "", "", emptyList(), false, MotoRule.UNKNOWN, false, 0, if (levelUnclear) "高架與平面重疊，無法判斷" else NO_LANES, unsure = true)
+            // 只差在旁邊有無名的小路，或高架與平面同名時，路名仍然確定
+            state = nameOnly((rivals + best).map { it.road }.filter { label(it).isNotEmpty() }.distinctBy { label(it) }.singleOrNull(), if (levelUnclear) "高架與平面重疊，無法判斷" else NO_LANES)
             return state
         }
         current = best.road
@@ -525,6 +529,28 @@ class RoadMatcher(/** 現在幾點，禁行時段用 */ private val hour: () -> 
         // 同一條路有快慢車道分隔時，分不出在哪一側就不顯示車道
         state = describe(best, tile, lat, lon, sideUnclear = rivals.isNotEmpty())
         return state
+    }
+
+    /** 只確定路名，不知道車道與規定 */
+    private fun nameOnly(road: Road?, note: String) = RoadState(road?.name.orEmpty(), road?.ref.orEmpty(), "", emptyList(), false, MotoRule.UNKNOWN, false, 0, note, unsure = true, signs = if (road == null) emptyList() else RouteSign.of(road.ref, road.type))
+
+    /** 剛開始或停著，還沒有行進方向時只看位置：最近的路明顯比其他路近才給路名 */
+    private fun beside(roads: List<Road>, lat: Double, lon: Double, accuracy: Float): RoadState? {
+        if (accuracy > BESIDE_ACCURACY) return null
+        val kx = METERS_PER_DEGREE * cos(toRadians(lat))
+        val gaps = roads.map { r ->
+            r to (0 until r.lats.size - 1).minOf { i ->
+                val ax = (r.lons[i] - lon) * kx
+                val ay = (r.lats[i] - lat) * METERS_PER_DEGREE
+                val dx = (r.lons[i + 1] - r.lons[i]) * kx
+                val dy = (r.lats[i + 1] - r.lats[i]) * METERS_PER_DEGREE
+                val t = if (dx == 0.0 && dy == 0.0) 0.0 else (-(ax * dx + ay * dy) / (dx * dx + dy * dy)).coerceIn(0.0, 1.0)
+                hypot(ax + t * dx, ay + t * dy)
+            }
+        }.sortedBy { it.second }
+        val (road, meters) = gaps.firstOrNull() ?: return null
+        if (label(road).isEmpty() || meters > BESIDE_METERS || gaps.any { (r, m) -> label(r) != label(road) && m - meters < BESIDE_CLEAR }) return null
+        return nameOnly(road, NO_LANES)
     }
 
     private fun describe(hit: Hit, tile: (Double, Double) -> Tile, lat: Double, lon: Double, sideUnclear: Boolean): RoadState {
@@ -742,10 +768,14 @@ class SteadyRoad {
         zebraBefore = false
     }
 
-    /** [walked] 為與上次定位之間的公尺數；停車時 [moving] 為 false，畫面不變。 */
+    /** [walked] 為與上次定位之間的公尺數；停車時 [moving] 為 false，已確定的路不變。 */
     fun update(raw: RoadState?, moving: Boolean, walked: Double, bearing: Float? = null): RoadState? {
-        if (!moving) return shown
         val now = shown
+        if (!moving) {
+            // 還沒確定過在哪條路時，先顯示依位置判斷的路名
+            if ((now == null || now.unsure) && raw?.unsure == true && raw.title.isNotEmpty()) shown = raw
+            return shown
+        }
         if (raw == null || raw.unsure) {
             next = null
             missed++
@@ -771,7 +801,7 @@ class SteadyRoad {
         }
         times = if (next?.let { it.title == raw.title && look(it) == look(raw) } == true) times + 1 else 1
         next = raw
-        if (times >= if (same || now == null) LOOK_CONFIRM else if (left) LEFT_CONFIRM else ROAD_CONFIRM) {
+        if (times >= if (same || now == null || now.unsure && now.title == raw.title) LOOK_CONFIRM else if (left) LEFT_CONFIRM else ROAD_CONFIRM) {
             next = null
             facing = bearing
             shown = fresh
