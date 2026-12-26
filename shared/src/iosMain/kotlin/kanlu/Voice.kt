@@ -14,8 +14,8 @@ class Voice : Speech {
         /** 排隊超過這個時間，公尺數已不準，只報種類 */
         const val DISTANCE_STALE_MS = 1_500L
         val RATES = floatArrayOf(0.9f, 1f, 1.2f)
-        /** 小、中、大、最大；最大就是喇叭放得乾淨的上限 */
-        val LEVELS = floatArrayOf(.3f, .55f, .8f, 1f)
+        /** 音量由手機決定，這裡只是相對的：小聲一點、一般、大聲一點（喇叭放得乾淨的上限） */
+        val LEVELS = floatArrayOf(.45f, .8f, 1f)
     }
 
     private class Item(val cue: Cue, val at: Long)
@@ -182,7 +182,7 @@ class Voice : Speech {
         for (c in 0 until buffer.format.channelCount.toInt()) {
             val samples = channels[c] ?: continue
             val x = FloatArray(count) { samples[it] }
-            Loudness.tame(x, buffer.format.sampleRate, LEVELS[Options.volume.coerceIn(0, 3)], speech)
+            Loudness.tame(x, buffer.format.sampleRate, LEVELS[Options.level.coerceIn(0, 2)], speech)
             for (i in 0 until count) samples[i] = x[i]
         }
     }

@@ -18,12 +18,13 @@ struct VoiceView: View {
             .padding(.top, 6)
             HStack(spacing: 16) {
                 Text("音量").font(.system(size: 17)).foregroundStyle(Hud.text)
-                Segments(name: "音量", options: ["小", "中", "大", "最大"], pick: Binding(get: { Int(o.volume) }, set: { v in
-                    model.touch { o.volume = Int32(v) }
+                Segments(name: "音量", options: ["小聲一點", "一般", "大聲一點"], pick: Binding(get: { Int(o.level) }, set: { v in
+                    model.touch { o.level = Int32(v) }
                     model.listen(["sfx_detect", "dist_300", "fixed"])
                 }))
             }
             .padding(.leading, 4).padding(.top, 18)
+            Hint(text: "跟著手機的媒體音量，按音量鍵就能調")
             VStack(spacing: 0) {
                 Row(name: "提醒時機", now: o.stages.map { "\($0)" }.joined(separator: "、") + " 公尺", to: .timing)
                 Row(name: "超速", now: (o.tolerance == 0 ? "一超過就提醒" : "超過 \(o.tolerance)") + (o.overRepeat == 0 ? "，只說一次" : "，\(o.overRepeat) 秒重複"), to: .over)

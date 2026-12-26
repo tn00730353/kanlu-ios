@@ -81,10 +81,9 @@ enum Page: Int { case drive, voice, settings }
         Binding(get: get, set: { v in self.touch { set(v) } })
     }
 
-    /// 試聽；手機音量太小時提醒一聲，不去更動它
+    /// 試聽；手機音量為 0 時說一聲，不去更動它
     func listen(_ clips: [String]) {
-        let level = Int((AVAudioSession.sharedInstance().outputVolume * 100).rounded())
-        if level == 0 { say("手機音量為 0") } else if level < 60 { say("手機音量只有 \(level)%，建議調大") }
+        if AVAudioSession.sharedInstance().outputVolume == 0 { say("手機音量為 0") }
         app.listen(clips: clips)
     }
 

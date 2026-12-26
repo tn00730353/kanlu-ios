@@ -33,8 +33,10 @@ object Options {
 
     /** 0 語音、1 只有提示音、2 關閉 */
     var voice by Number("voice", 0)
-    /** 0 小、1 中、2 大、3 最大；只調播報本身，不動手機音量 */
-    var volume by Number("volume", 2)
+    /** 相對於手機音量：0 小聲一點、1 一般、2 大聲一點 */
+    var level: Int
+        get() = Store.int("level", if (Store.int("volume", 2) == 0) 0 else 1)
+        set(v) = Store.set("level", v)
     var speaker by Number("speaker", 0)
     /** 0 慢、1 標準、2 快 */
     var rate by Number("voiceRate", 1)
