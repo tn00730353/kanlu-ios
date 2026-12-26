@@ -1,8 +1,8 @@
-#if targetEnvironment(simulator)
+#if targetEnvironment(simulator) || DEMO
 import Kanlu
 import SwiftUI
 
-/// 模擬器截圖用的固定畫面，不會編進手機版
+/// 截圖與量流暢度用的固定畫面，不會編進正式版
 @MainActor enum Demo {
     static var drive: Drive?
     static var info: CamInfo?
@@ -10,10 +10,16 @@ import SwiftUI
     static func setUp(_ model: Model) {
         let d = UserDefaults.standard
         if let page = d.string(forKey: "page") { model.page = ["voice": .voice, "settings": .settings][page] ?? .drive }
+        #if targetEnvironment(simulator)
         if d.object(forKey: "color") != nil { model.settings.moto = true }
+        #endif
+        if d.bool(forKey: "bench") { Bench.run(model) }
         let layers: [String: Layer] = ["ahead": .ahead, "timing": .timing, "over": .over, "tones": .tones, "kinds": .kinds, "samples": .samples, "manner": .manner, "auto": .auto, "island": .island, "roads": .roads, "upcoming": .upcoming, "about": .about, "access": .access]
         if let l = d.string(forKey: "layer"), let to = layers[l] { model.path = [to] }
-        guard let name = d.string(forKey: "demo") else { return }
+        if let name = d.string(forKey: "demo") { show(name) }
+    }
+
+    static func show(_ name: String) {
         func lane(_ turn: String = "", ban: Bool = false, slow: Bool = false, moto: Bool = false) -> Lane { Lane(turn: turn, motoBanned: ban, motoOnly: moto, busOnly: false, slow: slow) }
         func road(_ title: String, _ ref: String, _ lanes: [Lane], _ note: String, two: Bool = false, marks: [LineMark] = [], curb: Curb = .unknown, end: Int32 = 600, zebra: Int32 = -1, viewed: Int32 = 0, walk: Bool = false, apron: Bool = false) -> RoadState {
             RoadState(name: title, ref: ref, level: "", lanes: lanes, twoWay: two, rule: .unknown, bikeBanned: false, toEnd: end, note: note, center: two ? .solid : .unknown, dividers: marks, curb: curb, zebra: zebra, unsure: false,
@@ -29,8 +35,66 @@ import SwiftUI
             info = CamInfo(type: "闖紅燈及測速照相", limit: 50, distanceMeters: 120, distanceText: "120 公尺", avgSpeed: 0, currentSpeed: 67, id: "b", over: true, hint: "", sign: .redSpeed, slow: 0)
         case "walk":
             drive = Drive(running: true, speed: 38, limit: 50, moto: true, place: road("中正一路", "", [lane(ban: true), lane(), lane(slow: true)], "2 車道＋慢車道", marks: [.dashed, .line], viewed: 2024, walk: true), placeAt: now)
+        case "":
+            drive = nil
+            info = nil
         default:
             drive = Drive(running: true, speed: 0, limit: 0, moto: false, place: road("建國一路", "", [], RoadMatcher.companion.NO_LANES), placeAt: now)
+        }
+    }
+}
+
+/// 逐頁量畫面更新：主執行緒的每秒格數、最久一次停頓、處理器用量、背景的風花多少時間
+@MainActor final class Bench: NSObject {
+    static var gpu = 0.0
+    static var winds = 0
+    private static let meter = Bench()
+    private var last = 0.0
+    private var frames = 0
+    private var late = 0
+    private var worst = 0.0
+
+    @objc private func step(_ link: CADisplayLink) {
+        let now = CACurrentMediaTime()
+        if last > 0 {
+            frames += 1
+            worst = max(worst, now - last)
+            if now - last > 0.025 { late += 1 }
+        }
+        last = now
+    }
+
+    private func measure(_ name: String, _ act: () -> Void) async {
+        act()
+        try? await Task.sleep(for: .seconds(1.2))
+        await watch(name) { try? await Task.sleep(for: .seconds(4)) }
+    }
+
+    private func watch(_ name: String, _ work: () async -> Void) async {
+        (last, frames, late, worst, Bench.gpu, Bench.winds) = (0, 0, 0, 0, 0, 0)
+        let cpu = clock(), from = CACurrentMediaTime()
+        await work()
+        let wall = CACurrentMediaTime() - from
+        let used = Double(clock() - cpu) / Double(CLOCKS_PER_SEC) / wall * 100
+        let line = String(format: "BENCH %@ 每秒 %.0f 格 停頓 %d 次 最久 %.0f ms 處理器 %.0f%% 風 %.0f 格 %.2f ms\n", name, Double(frames) / wall, late, worst * 1000, used, Double(Bench.winds) / wall, Bench.gpu / Double(max(Bench.winds, 1)) * 1000)
+        FileHandle.standardError.write(Data(line.utf8))
+    }
+
+    static func run(_ model: Model) {
+        let link = CADisplayLink(target: meter, selector: #selector(step))
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
+        link.add(to: .main, forMode: .common)
+        Task {
+            try? await Task.sleep(for: .seconds(5))
+            await meter.measure("待命") {}
+            for name in ["near", "walk", "wait"] { await meter.measure("行駛 \(name)") { Demo.show(name); model.touch {} } }
+            await meter.watch("行駛 每秒更新") { for _ in 0..<4 { model.touch {}; try? await Task.sleep(for: .seconds(1)) } }
+            Demo.show("")
+            await meter.measure("播報") { model.page = .voice }
+            await meter.measure("設定") { model.page = .settings }
+            await meter.watch("切頁") { for i in 0..<9 { withAnimation { model.page = [.drive, .voice, .settings][i % 3] }; try? await Task.sleep(for: .seconds(0.6)) } }
+            await meter.watch("進出下一層") { for to in [Layer.timing, .samples, .kinds, .about] { model.path = [to]; try? await Task.sleep(for: .seconds(0.7)); model.path = []; try? await Task.sleep(for: .seconds(0.7)) } }
+            exit(0)
         }
     }
 }

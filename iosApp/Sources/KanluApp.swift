@@ -19,7 +19,7 @@ enum Page: Int { case drive, voice, settings }
 
     private init() {
         app = Driver(changed: { [weak self] in MainActor.assumeIsolated { self?.refresh() } })
-        #if targetEnvironment(simulator)
+        #if targetEnvironment(simulator) || DEMO
         Demo.setUp(self)
         #endif
     }
@@ -72,7 +72,7 @@ enum Page: Int { case drive, voice, settings }
 
     /// 給畫面用的即時狀態
     var drive: Drive {
-        #if targetEnvironment(simulator)
+        #if targetEnvironment(simulator) || DEMO
         if let demo = Demo.drive { return demo }
         #endif
         let e = engine
@@ -81,7 +81,7 @@ enum Page: Int { case drive, voice, settings }
     }
 
     var info: CamInfo? {
-        #if targetEnvironment(simulator)
+        #if targetEnvironment(simulator) || DEMO
         if Demo.drive != nil { return Demo.info }
         #endif
         return engine.info

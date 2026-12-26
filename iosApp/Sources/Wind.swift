@@ -106,6 +106,12 @@ struct Wind: UIViewRepresentable {
         pen.setFragmentBytes(&u, length: MemoryLayout<SIMD4<Float>>.stride * u.count, index: 0)
         pen.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         pen.endEncoding()
+        #if targetEnvironment(simulator) || DEMO
+        buffer.addCompletedHandler { b in
+            let spent = b.gpuEndTime - b.gpuStartTime
+            DispatchQueue.main.async { MainActor.assumeIsolated { Bench.gpu += spent; Bench.winds += 1 } }
+        }
+        #endif
         buffer.present(drawable)
         buffer.commit()
     }
