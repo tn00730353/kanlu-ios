@@ -1,0 +1,47 @@
+name: Xcode
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  pack:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.konan
+            ~/.gradle/caches
+          key: kotlin-${{ hashFiles('**/*.gradle.kts') }}
+      - name: 選用最新的 Xcode
+        run: |
+          ls -d /Applications/Xcode*.app
+          X=$(ls -d /Applications/Xcode_[0-9]*.app | grep -viE 'beta|rc' | sort -V | tail -1)
+          sudo xcode-select -s "$X" && xcodebuild -version && xcrun --sdk iphoneos --show-sdk-version
+      - name: 核心測試與編譯
+        run: ./gradlew :shared:jvmTest :shared:linkReleaseFrameworkIosArm64
+      - name: 打包專案
+        run: |
+          brew install xcodegen
+          (cd iosApp && xcodegen generate)
+          D=out/Kualo-Xcode; F=shared/build/bin/iosArm64/releaseFramework
+          mkdir -p "$D/$F"
+          cp -R iosApp "$D/"
+          cp -R "$F/Kanlu.framework" "$D/$F/"
+          (cd out && ditto -c -k --keepParent Kualo-Xcode Kualo-Xcode.zip)
+      - name: 從壓縮檔重新編一次，確認打開就能用
+        run: |
+          mkdir check && ditto -x -k out/Kualo-Xcode.zip check && mv shared shared_away
+          cd check/Kualo-Xcode/iosApp
+          xcodebuild -list -project Kanlu.xcodeproj
+          xcodebuild -project Kanlu.xcodeproj -scheme Kanlu -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/log.txt" 2>&1 || { grep -E "error:" "$RUNNER_TEMP/log.txt" | sort -u | head -40; exit 1; }
+          A="$RUNNER_TEMP/dd/Build/Products/Release-iphoneos/Kualo.app"
+          plutil -p "$A/Info.plist" | grep -E 'CFBundleIdentifier|ShortVersion|CFBundleVersion'
+          ls "$A/PlugIns"; shasum -a 256 "$A/Assets/limits.bin"
+      - uses: actions/upload-artifact@v4
+        with: { name: Kualo-Xcode, path: out/Kualo-Xcode.zip, retention-days: 14 }

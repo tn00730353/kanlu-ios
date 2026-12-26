@@ -7,6 +7,8 @@
 
 `scripts/icons.py`、`scripts/scooters.py` 產生圖示與機車車色的圖。
 
-在 Mac 上自己編：裝好 Xcode 26 以上與 Homebrew，執行 `bash build_ipa.sh`，IPA 會放到桌面。
+用 Xcode 直接裝到手機：手動執行「Xcode」會打包好編過核心的專案；解壓縮後打開 `iosApp/Kanlu.xcodeproj`，在 Kanlu 與 KualoWidget 兩個 target 選自己的 Team，再按執行。
+
+在 Mac 上自己編未簽章的 IPA：裝好 Xcode 26 以上與 Homebrew，執行 `bash build_ipa.sh`，IPA 會放到桌面。
 
 iPhone 做不到：跟著 Google Maps 自動開始要用「捷徑」的自動化、轉彎提示與浮動車速（iOS 不開放）、手環。

@@ -72,3 +72,10 @@ targets:
         CFBundleDevelopmentRegion: zh-Hant
         UIAppFonts: [saira-light.ttf, saira-medium.ttf]
         NSExtension: { NSExtensionPointIdentifier: com.apple.widgetkit-extension }
+schemes:
+  Kanlu:
+    build:
+      targets: { Kanlu: all, KualoWidget: all }
+    run: { config: Release }
+    profile: { config: Release }
+    archive: { config: Release }
