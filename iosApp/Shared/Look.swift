@@ -13,8 +13,7 @@ enum Hud {
     static let sign = Color(hex: 0xD8142A)
     static let ink = Color(hex: 0x0D1114)
     static let white = Color(hex: 0xF3F6F7)
-    /// 表單每一列的底
-    static let cell = Color.white.opacity(0.08)
+    static let accent = Color(hex: 0x6FA08D)
 
     /// 大字用細的，牌子與距離用粗的
     static func light(_ size: CGFloat) -> Font { .custom("SairaThin-Light", fixedSize: size) }

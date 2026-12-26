@@ -14,7 +14,7 @@ import SwiftUI
         if d.object(forKey: "color") != nil { model.settings.moto = true }
         #endif
         if d.bool(forKey: "bench") { Bench.run(model) }
-        let layers: [String: Layer] = ["ahead": .ahead, "timing": .timing, "over": .over, "tones": .tones, "kinds": .kinds, "samples": .samples, "manner": .manner, "auto": .auto, "island": .island, "roads": .roads, "upcoming": .upcoming, "about": .about, "access": .access]
+        let layers: [String: Layer] = ["ahead": .ahead, "timing": .timing, "over": .over, "tones": .tones, "kinds": .kinds, "samples": .samples, "manner": .manner, "auto": .auto, "island": .island, "marked": .marked, "pass": .pass, "roads": .roads, "upcoming": .upcoming, "about": .about, "access": .access]
         if let l = d.string(forKey: "layer"), let to = layers[l] { model.path = [to] }
         if let name = d.string(forKey: "demo") { show(name) }
     }
@@ -53,13 +53,14 @@ import SwiftUI
     private var frames = 0
     private var late = 0
     private var worst = 0.0
+    private var gaps: [Int] = []
 
     @objc private func step(_ link: CADisplayLink) {
         let now = CACurrentMediaTime()
         if last > 0 {
             frames += 1
             worst = max(worst, now - last)
-            if now - last > 0.025 { late += 1 }
+            if now - last > 0.025 { late += 1; gaps.append(Int((now - last) * 1000)) }
         }
         last = now
     }
@@ -71,12 +72,12 @@ import SwiftUI
     }
 
     private func watch(_ name: String, _ work: () async -> Void) async {
-        (last, frames, late, worst, Bench.gpu, Bench.winds) = (0, 0, 0, 0, 0, 0)
+        (last, frames, late, worst, Bench.gpu, Bench.winds, gaps) = (0, 0, 0, 0, 0, 0, [])
         let cpu = clock(), from = CACurrentMediaTime()
         await work()
         let wall = CACurrentMediaTime() - from
         let used = Double(clock() - cpu) / Double(CLOCKS_PER_SEC) / wall * 100
-        let line = String(format: "BENCH %@ 每秒 %.0f 格 停頓 %d 次 最久 %.0f ms 處理器 %.0f%% 風 %.0f 格 %.2f ms\n", name, Double(frames) / wall, late, worst * 1000, used, Double(Bench.winds) / wall, Bench.gpu / Double(max(Bench.winds, 1)) * 1000)
+        let line = String(format: "BENCH %@ 每秒 %.0f 格 停頓 %d 次 最久 %.0f ms 處理器 %.0f%% 風 %.0f 格 %.2f ms %@\n", name, Double(frames) / wall, late, worst * 1000, used, Double(Bench.winds) / wall, Bench.gpu / Double(max(Bench.winds, 1)) * 1000, "\(gaps)")
         FileHandle.standardError.write(Data(line.utf8))
     }
 
@@ -89,13 +90,14 @@ import SwiftUI
     private func fixes(_ model: Model) {
         let engine = Engine(data: model.data, speech: Quiet(), clock: { KotlinLong(value: Int64(ProcessInfo.processInfo.systemUptime * 1000)) })
         engine.start()
-        var spent: [Double] = []
+        var spent: [Double] = [], road = "無"
         for i in 0..<150 {
             let from = CACurrentMediaTime()
-            engine.onFix(fix: Fix(lat: 22.6400 + Double(i) * 0.000126, lon: 120.3025, accuracy: 5, speed: KotlinDouble(value: 14), course: KotlinDouble(value: 0), age: 0))
+            engine.onFix(fix: Fix(lat: 22.6391 + Double(i) * 0.000126, lon: 120.3022 + Double(i) * 0.0000113, accuracy: 5, speed: KotlinDouble(value: 14), course: KotlinDouble(value: 0), age: 0))
             spent.append((CACurrentMediaTime() - from) * 1000)
+            road = engine.place?.title ?? road
         }
-        let line = String(format: "BENCH 定位 平均 %.1f ms 最久 %.1f ms 超過 8 ms 的 %d 次 路名 %@\n", spent.reduce(0, +) / Double(spent.count), spent.max() ?? 0, spent.filter { $0 > 8 }.count, engine.place?.title ?? "無")
+        let line = String(format: "BENCH 定位 平均 %.1f ms 最久 %.1f ms 超過 8 ms 的 %d 次 路名 %@\n", spent.reduce(0, +) / Double(spent.count), spent.max() ?? 0, spent.filter { $0 > 8 }.count, road)
         FileHandle.standardError.write(Data(line.utf8))
         engine.stop()
     }

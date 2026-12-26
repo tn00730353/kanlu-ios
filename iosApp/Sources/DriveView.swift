@@ -4,12 +4,13 @@ import SwiftUI
 struct DriveView: View {
     static let tones: [UInt32] = Tint.entries.map { UInt32($0.tone) }
     @EnvironmentObject private var model: Model
+    @EnvironmentObject private var route: Route
     @Environment(\.scenePhase) private var phase
     @State private var stage = CGRect.zero
 
     var body: some View {
         let d = model.drive
-        let asleep = phase == .background || model.page != .drive || !(model.paths[.drive] ?? []).isEmpty
+        let asleep = phase == .background || route.page != .drive || !(route.paths[.drive] ?? []).isEmpty
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
                 Color.clear
@@ -32,7 +33,7 @@ struct DriveView: View {
                 ToolbarItem(placement: .topBarTrailing) { Button("靜音中", systemImage: "speaker.slash.fill") { model.path = [.manner] } }
             }
             if d.running {
-                ToolbarItem(placement: .topBarTrailing) { Button { model.app.stop() } label: { Label("停止", systemImage: "stop.fill").labelStyle(.titleAndIcon).fontWeight(.semibold) } }
+                ToolbarItem(placement: .topBarTrailing) { Button { model.app.stop() } label: { HStack(spacing: 6) { Image(systemName: "stop.fill"); Text("停止").fontWeight(.semibold) }.foregroundStyle(Hud.text) } }
             }
             ToolbarSpacer(.fixed, placement: .topBarTrailing)
             ToolbarItem(placement: .topBarTrailing) { ModePill() }
@@ -170,26 +171,31 @@ struct AheadPage: View {
 
     var body: some View {
         Sheet(title: "前方") {
+            if spots.isEmpty { Text(model.engine.hasFix ? "這條路往前沒有測速點" : "等待定位").font(.system(size: 16)).foregroundStyle(Hud.sub).padding(.top, 12) }
             ForEach(spots) { spot in
-                Button { picked = spot } label: { row(spot) }
+                Button { picked = spot } label: { row(spot) }.buttonStyle(.plain)
             }
         }
-        .overlay { if spots.isEmpty { ContentUnavailableView(model.engine.hasFix ? "這條路往前沒有測速點" : "等待定位", systemImage: model.engine.hasFix ? "checkmark.circle" : "location") } }
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { MarkButton(open: $marking) } }
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { MarkButton(name: "標記測速點", open: $marking) } }
         .task {
             while !Task.isCancelled {
                 look()
                 try? await Task.sleep(for: .seconds(2))
             }
         }
-        .alert(picked?.titles.joined(separator: "、") ?? "", isPresented: Binding(get: { picked != nil }, set: { if !$0 { picked = nil } }), presenting: picked) { spot in
-            Button("這裡不再提醒") {
-                model.touch { model.engine.points.mute(cameras: spot.cameras) }
-                look()
-                model.say("已關閉，可在設定的「標記的測速點」恢復")
+        .sheet(item: $picked) { spot in
+            Popup {
+                Text(spot.titles.joined(separator: "、")).font(.system(size: 20, weight: .bold)).foregroundStyle(Hud.text)
+                if !spot.address.isEmpty { Text(spot.address).font(.system(size: 15)).foregroundStyle(Hud.sub).padding(.top, 6) }
+                Primary(label: "這裡不再提醒") {
+                    model.touch { model.engine.points.mute(cameras: spot.cameras) }
+                    picked = nil
+                    look()
+                    model.say("已關閉，可在設定的「標記的測速點」恢復")
+                }
+                .padding(.top, 18)
             }
-            Button("取消", role: .cancel) {}
-        } message: { Text($0.address) }
+        }
         .sheet(isPresented: $marking) { MarkBox() }
     }
 
@@ -200,28 +206,39 @@ struct AheadPage: View {
     }
 
     private func row(_ spot: Spot) -> some View {
+        let first = spot.id == 0, last = spot.id == spots.count - 1
+        let color = first && spot.meters <= 300 ? Hud.amber : Hud.silver
         let main = spot.main
         let others = spot.titles.filter { $0 != main.sign.title }
         let limit = CamInfo.companion.limitText(limit: main.mainLimit, slow: main.slowLimit, name: "速限")
         let far = Say.far(spot.meters)
         return HStack(alignment: .top, spacing: 12) {
-            SignTile(sign: main.sign)
             VStack(alignment: .leading, spacing: 2) {
-                Text(main.sign.title).font(.headline).foregroundStyle(Hud.text)
-                if !others.isEmpty { Text(others.joined(separator: "、")).foregroundStyle(Hud.text) }
-                if !spot.address.isEmpty { Text(spot.address).lineLimit(2) }
+                Text(main.sign.title).font(.system(size: 19, weight: .bold)).foregroundStyle(Hud.text)
+                if !others.isEmpty { Text(others.joined(separator: "、")).foregroundStyle(Color(hex: 0xDFE5E8)) }
+                if !spot.address.isEmpty { Text(spot.address).foregroundStyle(Hud.sub).lineLimit(2) }
                 let note = limit.isEmpty ? main.sign.note : limit
-                if !note.isEmpty { Text(note) }
+                if !note.isEmpty { Text(note).foregroundStyle(Hud.sub) }
             }
-            .font(.subheadline).foregroundStyle(Hud.sub)
+            .font(.system(size: 15))
             Spacer(minLength: 0)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(far.0).font(Hud.figure(28)).foregroundStyle(spot.id == 0 && spot.meters <= 300 ? Hud.amber : Hud.text)
-                Text(far.1).font(.footnote).foregroundStyle(Hud.sub)
+                Text(far.0).font(Hud.figure(31)).foregroundStyle(Hud.text)
+                Text(far.1).font(.system(size: 14)).foregroundStyle(Hud.sub)
             }
             .fixedSize()
         }
         .multilineTextAlignment(.leading)
+        .padding(.leading, 34).padding(.top, 8).padding(.bottom, 18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(alignment: .topLeading) {
+            Canvas { c, size in
+                func line(_ a: CGFloat, _ b: CGFloat, _ color: Color) { c.stroke(Path { $0.move(to: CGPoint(x: 11, y: a)); $0.addLine(to: CGPoint(x: 11, y: b)) }, with: .color(color), lineWidth: 3) }
+                if !first { line(0, 13, .white.opacity(0.24)) }
+                if !last { line(29, size.height, .white.opacity(0.24)) }
+                c.stroke(Path(ellipseIn: CGRect(x: 5, y: 15, width: 12, height: 12)), with: .color(color), lineWidth: 4)
+            }
+        }
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
     }
@@ -229,9 +246,25 @@ struct AheadPage: View {
 
 struct MarkButton: View {
     @EnvironmentObject private var model: Model
+    let name: String
     @Binding var open: Bool
 
-    var body: some View { Button("標記目前位置", systemImage: "plus") { if model.engine.hasFix { open = true } else { model.say("尚未定位") } } }
+    var body: some View { Button(name) { if model.engine.hasFix { open = true } else { model.say("尚未定位") } }.tint(Hud.text) }
+}
+
+/// 由下方升起的小窗
+struct Popup<Content: View>: View {
+    @ViewBuilder var content: Content
+    @State private var height: CGFloat = 200
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) { content }
+            .padding(.horizontal, 22).padding(.top, 30).padding(.bottom, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+            .presentationDetents([.height(height)])
+            .presentationDragIndicator(.visible)
+    }
 }
 
 /// 標記目前位置：選種類與速限
@@ -242,25 +275,17 @@ struct MarkBox: View {
     @State private var limit = 50
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Choice(name: "種類", options: ["固定", "移動式", "闖紅燈", "科技"], pick: $kind)
-                Steps(name: "速限", note: "", values: [0] + Array(stride(from: 20, through: 110, by: 10)), value: $limit) { $0 == 0 ? "不明" : "\($0)" }
+        Popup {
+            Text("標記測速點").font(.system(size: 20, weight: .bold)).foregroundStyle(Hud.text)
+            Segments(name: "種類", options: ["固定", "移動式", "闖紅燈", "科技"], pick: $kind).padding(.top, 16)
+            Steps(name: "速限", note: "", values: [0] + Array(stride(from: 20, through: 110, by: 10)), value: $limit) { $0 == 0 ? "不明" : "\($0)" }.padding(.top, 14)
+            Primary(label: "標記") {
+                let done = model.engine.mark(kind: [CamKind.fixed, .mobile, .redSpeed, .tech][kind], limit: Int32(limit))
+                model.touch {}
+                model.say(done ? "已標記" : "標記失敗，定位中斷")
+                dismiss()
             }
-            .scrollContentBackground(.hidden)
-            .navigationTitle("標記測速點").navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消", systemImage: "xmark") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("標記", action: mark) }
-            }
+            .padding(.top, 18)
         }
-        .presentationDetents([.height(300)])
-    }
-
-    private func mark() {
-        let done = model.engine.mark(kind: [CamKind.fixed, .mobile, .redSpeed, .tech][kind], limit: Int32(limit))
-        model.touch {}
-        model.say(done ? "已標記" : "標記失敗，定位中斷")
-        dismiss()
     }
 }

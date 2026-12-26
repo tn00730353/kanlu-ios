@@ -4,17 +4,26 @@ import SwiftUI
 
 enum Page: Int { case drive, voice, settings }
 
+/// 目前在哪一頁。和 [Model] 分開，切頁時才不會每一頁都重算
+@MainActor final class Route: ObservableObject {
+    @Published var page = Page.drive
+    /// 三個分頁各自走到哪一層
+    @Published var paths: [Page: [Layer]] = [:]
+}
+
 /// Kotlin 核心與畫面之間的橋；核心有變化時請 SwiftUI 重畫
 @MainActor final class Model: ObservableObject {
     static let shared = Model()
 
     @Published private var version = 0
-    @Published var page = Page.drive
-    /// 三個分頁各自走到哪一層
-    @Published var paths: [Page: [Layer]] = [:]
+    let route = Route()
+    var page: Page {
+        get { route.page }
+        set { route.page = newValue }
+    }
     var path: [Layer] {
-        get { paths[page] ?? [] }
-        set { paths[page] = newValue }
+        get { route.paths[page] ?? [] }
+        set { route.paths[page] = newValue }
     }
     @Published var toast = ""
     private(set) var app: Driver!
@@ -99,7 +108,7 @@ enum Page: Int { case drive, voice, settings }
 
     var body: some Scene {
         WindowGroup {
-            Root().environmentObject(model).preferredColorScheme(.dark)
+            Root().environmentObject(model).environmentObject(model.route).preferredColorScheme(.dark)
         }
         .onChange(of: phase) { _, now in
             model.visible = now == .active
@@ -110,9 +119,10 @@ enum Page: Int { case drive, voice, settings }
 
 struct Root: View {
     @EnvironmentObject private var model: Model
+    @EnvironmentObject private var route: Route
 
     var body: some View {
-        TabView(selection: $model.page) {
+        TabView(selection: $route.page) {
             Tab("行駛", systemImage: "gauge.with.dots.needle.67percent", value: Page.drive) { stack(.drive) { DriveView() } }
             Tab("播報", systemImage: "speaker.wave.2.fill", value: Page.voice) { stack(.voice) { VoiceView() } }
             Tab("設定", systemImage: "gearshape.fill", value: Page.settings) { stack(.settings) { SettingsView() } }
@@ -129,7 +139,7 @@ struct Root: View {
     }
 
     private func stack(_ page: Page, @ViewBuilder _ root: () -> some View) -> some View {
-        NavigationStack(path: Binding(get: { model.paths[page] ?? [] }, set: { model.paths[page] = $0 })) {
+        NavigationStack(path: Binding(get: { route.paths[page] ?? [] }, set: { route.paths[page] = $0 })) {
             root().navigationDestination(for: Layer.self) { $0.view }
         }
     }

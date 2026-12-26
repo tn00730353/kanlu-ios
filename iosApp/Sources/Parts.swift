@@ -18,11 +18,6 @@ struct Night: View {
     }
 }
 
-extension View {
-    /// 播報、設定與下一層各頁共用的底
-    func night() -> some View { scrollContentBackground(.hidden).background { Night() } }
-}
-
 /// 平常只有圖案；點了換圖並伸長顯示名稱，過一會收回
 struct ModePill: View {
     @EnvironmentObject private var model: Model
@@ -64,17 +59,69 @@ struct ModePill: View {
     }
 }
 
+/// 內容可捲動的一頁；沒有內容時也撐滿整個寬度
+struct Scroll<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) { content }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 24)
+        }
+        .background { Night() }
+    }
+}
+
 /// 下一層的頁面
 struct Sheet<Content: View>: View {
     let title: String
     @ViewBuilder var content: Content
 
+    var body: some View { Scroll { content }.navigationTitle(title).toolbarTitleDisplayMode(.inlineLarge) }
+}
+
+/// 分組列表：一格一片玻璃，整組外側圓、內側方
+struct Cells<Content: View>: View {
+    @ViewBuilder var content: Content
+
     var body: some View {
-        Form { Group { content }.listRowBackground(Hud.cell) }
-            .night()
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
+        GlassEffectContainer(spacing: 0) {
+            Group(subviews: content) { items in
+                VStack(spacing: 3) {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
+                        let top: CGFloat = i == 0 ? 26 : 8, low: CGFloat = i == items.count - 1 ? 26 : 8
+                        item.padding(.horizontal, 16).padding(.vertical, 13).frame(maxWidth: .infinity, minHeight: 62, alignment: .leading)
+                            .glassEffect(.regular, in: UnevenRoundedRectangle(topLeadingRadius: top, bottomLeadingRadius: low, bottomTrailingRadius: low, topTrailingRadius: top, style: .continuous))
+                    }
+                }
+            }
+        }
+        .padding(.top, 8)
     }
+}
+
+/// 卡片裡的小按鈕；選中的變白
+struct Key: ButtonStyle {
+    var on = false
+    var round: CGFloat = 16
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: round, style: .continuous)
+        configuration.label.foregroundStyle(on ? Hud.ink : Hud.text).background(on ? AnyShapeStyle(Hud.white) : AnyShapeStyle(.fill.tertiary), in: shape).contentShape(shape)
+            .scaleEffect(configuration.isPressed ? 0.95 : 1).animation(.snappy(duration: 0.18), value: configuration.isPressed)
+    }
+}
+
+struct Caption: View {
+    let text: String
+
+    var body: some View { Text(text).font(.system(size: 14, weight: .semibold)).foregroundStyle(Hud.sub).padding(.leading, 6).padding(.top, 20) }
+}
+
+/// 卡片下方的說明
+struct Hint: View {
+    let text: String
+
+    var body: some View { Text(text).font(.system(size: 14)).foregroundStyle(Hud.sub).padding(.horizontal, 6).padding(.top, 12) }
 }
 
 /// 名稱與小字說明
@@ -84,8 +131,8 @@ struct Named: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(name).foregroundStyle(Hud.text)
-            if !note.isEmpty { Text(note).font(.footnote).foregroundStyle(Hud.sub) }
+            Text(name).font(.system(size: 16)).foregroundStyle(Hud.text)
+            if !note.isEmpty { Text(note).font(.system(size: 13)).foregroundStyle(Hud.sub) }
         }
     }
 }
@@ -99,9 +146,18 @@ struct Choice: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Named(name: name, note: note)
-            Picker(name, selection: $pick) { ForEach(options.indices, id: \.self) { Text(options[$0]).tag($0) } }.pickerStyle(.segmented).labelsHidden()
+            Segments(name: name, options: options, pick: $pick)
         }
-        .padding(.vertical, 4)
+    }
+}
+
+struct Segments: View {
+    let name: String
+    let options: [String]
+    @Binding var pick: Int
+
+    var body: some View {
+        Picker(name, selection: $pick) { ForEach(options.indices, id: \.self) { Text(options[$0]).tag($0) } }.pickerStyle(.segmented).controlSize(.large).labelsHidden()
     }
 }
 
@@ -118,7 +174,7 @@ struct Switch: View {
                 Named(name: name, note: note)
             }
         }
-        .tint(.green)
+        .tint(Hud.accent)
     }
 }
 
@@ -146,41 +202,51 @@ struct Steps: View {
             HStack {
                 Named(name: name, note: note)
                 Spacer(minLength: 8)
-                Text(format(value)).monospacedDigit().foregroundStyle(Hud.sub).contentTransition(.numericText())
+                Text(format(value)).font(Hud.figure(19)).foregroundStyle(Hud.text).contentTransition(.numericText())
             }
         }
         .accessibilityValue(format(value))
     }
 }
 
-/// 單選清單的一列，選中的打勾；再點一次可以重聽
-struct Option: View {
-    let name: String
-    var note = ""
-    let on: Bool
-    let act: () -> Void
-
-    var body: some View {
-        Button(action: act) {
-            HStack {
-                Named(name: name, note: note)
-                Spacer()
-                if on { Image(systemName: "checkmark").fontWeight(.semibold) }
-            }
-            .contentShape(.rect)
-        }
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-}
-
-/// 選單列：名稱與目前的設定
+/// 選單列：名稱、目前的設定與箭頭，之間只有細線
 struct Row: View {
     let name: String
     var now = ""
     let to: Layer
+    var last = false
 
     var body: some View {
-        NavigationLink(value: to) { LabeledContent(name, value: now) }
+        NavigationLink(value: to) {
+            HStack(spacing: 8) {
+                Text(name).font(.system(size: 17)).foregroundStyle(Hud.text)
+                Spacer(minLength: 12)
+                Text(now).font(.system(size: 15)).foregroundStyle(Hud.sub).multilineTextAlignment(.trailing).lineLimit(2)
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Hud.off)
+            }
+            .padding(.horizontal, 4).frame(minHeight: 58).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .overlay(alignment: .bottom) { if !last { Divider() } }
+    }
+}
+
+/// 白色的主要按鈕
+struct Primary: View {
+    let label: String
+    let act: () -> Void
+
+    var body: some View {
+        Button(action: act) { Text(label).fontWeight(.bold).foregroundStyle(Hud.ink).frame(maxWidth: .infinity) }.buttonStyle(.glassProminent).tint(Hud.white).controlSize(.extraLarge)
+    }
+}
+
+struct Chip: View {
+    let label: String
+    let act: () -> Void
+
+    var body: some View {
+        Button(action: act) { Text(label).font(.system(size: 16, weight: .semibold)).foregroundStyle(Hud.text).frame(maxWidth: .infinity) }.buttonStyle(.glass).controlSize(.extraLarge).padding(.top, 10)
     }
 }
 
