@@ -203,6 +203,9 @@ struct TonesPage: View {
             Chip(label: "全部套用同一款") { picking = Pick(id: "全部提示音", tones: Tone.entries) }
         }
         .sheet(item: $picking) { ToneBox(title: $0.id, tones: $0.tones) }
+        #if targetEnvironment(simulator) || DEMO
+        .onAppear { if UserDefaults.standard.bool(forKey: "pop") { picking = Pick(id: Tone.entries[0].label, tones: [Tone.entries[0]]) } }
+        #endif
     }
 }
 

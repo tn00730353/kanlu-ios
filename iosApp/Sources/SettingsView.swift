@@ -142,6 +142,9 @@ struct MarkedPage: View {
         }
         .toolbar { ToolbarItem(placement: .topBarTrailing) { MarkButton(name: "標記目前位置", open: $marking) } }
         .sheet(isPresented: $marking) { MarkBox() }
+        #if targetEnvironment(simulator) || DEMO
+        .onAppear { if UserDefaults.standard.bool(forKey: "pop") { marking = true } }
+        #endif
     }
 }
 
