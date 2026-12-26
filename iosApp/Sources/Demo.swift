@@ -17,6 +17,30 @@ import SwiftUI
         let layers: [String: Layer] = ["ahead": .ahead, "timing": .timing, "over": .over, "tones": .tones, "kinds": .kinds, "samples": .samples, "manner": .manner, "auto": .auto, "island": .island, "marked": .marked, "pass": .pass, "roads": .roads, "upcoming": .upcoming, "about": .about, "access": .access]
         if let l = d.string(forKey: "layer"), let to = layers[l] { model.path = [to] }
         if let name = d.string(forKey: "demo") { show(name) }
+        if d.bool(forKey: "hush") { Task { await rehearse(model) } }
+    }
+
+    /// 不出聲，把語音與提示音交錯放一輪，看每一輪花多久、有沒有卡住
+    private static func rehearse(_ model: Model) async {
+        try? await Task.sleep(for: .seconds(1.5))
+        let voice = model.app.voice
+        voice.master = 0
+        var times: [String] = []
+        for clips in [["sfx_detect", "dist_300", "fixed_60"], ["sfx_beep", "sfx_beep", "sfx_beep2"], ["over", "sfx_pass"], ["moto_mode"]] {
+            let from = Date.now
+            model.app.listen(clips: clips)
+            var began = false
+            while -from.timeIntervalSinceNow < 12 {
+                if voice.speaking { began = true } else if began { break }
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+            times.append(began ? String(format: "%.1f", -from.timeIntervalSinceNow) : "沒播")
+        }
+        // 一般播報在靜音時不該開口
+        voice.sounding = false
+        voice.play(cue: Cue(clips: ["over"], urgent: false, quiet: false), test: false)
+        times.append(voice.speaking ? "靜音卻出聲" : "靜音正常")
+        model.toast = times.joined(separator: "・") + (Diary.shared.text().contains("播放沒有結束") ? "・有卡住" : "")
     }
 
     static func show(_ name: String) {

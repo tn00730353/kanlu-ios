@@ -69,6 +69,13 @@ class Voice : Speech {
         next()
     }
 
+    val speaking get() = playing
+
+    /** 檢查播放流程時設為 0，手機不會真的發出聲音 */
+    var master: Float
+        get() = engine.mainMixerNode.outputVolume
+        set(v) { engine.mainMixerNode.outputVolume = v }
+
     /** 這一趟出不出聲；關掉時立刻停下 */
     var sounding = false
         set(v) {
