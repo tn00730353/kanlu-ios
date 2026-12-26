@@ -80,6 +80,26 @@ import SwiftUI
         FileHandle.standardError.write(Data(line.utf8))
     }
 
+    private final class Quiet: Speech {
+        func play(cue: Cue, test: Bool) {}
+        func stop() {}
+    }
+
+    /// 沿博愛路往北走一段，量每次定位要算多久；用另一個引擎，不出聲也不影響行程
+    private func fixes(_ model: Model) {
+        let engine = Engine(data: model.data, speech: Quiet(), clock: { KotlinLong(value: Int64(ProcessInfo.processInfo.systemUptime * 1000)) })
+        engine.start()
+        var spent: [Double] = []
+        for i in 0..<150 {
+            let from = CACurrentMediaTime()
+            engine.onFix(fix: Fix(lat: 22.6400 + Double(i) * 0.000126, lon: 120.3025, accuracy: 5, speed: KotlinDouble(value: 14), course: KotlinDouble(value: 0), age: 0))
+            spent.append((CACurrentMediaTime() - from) * 1000)
+        }
+        let line = String(format: "BENCH 定位 平均 %.1f ms 最久 %.1f ms 超過 8 ms 的 %d 次 路名 %@\n", spent.reduce(0, +) / Double(spent.count), spent.max() ?? 0, spent.filter { $0 > 8 }.count, engine.place?.title ?? "無")
+        FileHandle.standardError.write(Data(line.utf8))
+        engine.stop()
+    }
+
     static func run(_ model: Model) {
         let link = CADisplayLink(target: meter, selector: #selector(step))
         link.preferredFrameRateRange = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
@@ -94,6 +114,7 @@ import SwiftUI
             await meter.measure("設定") { model.page = .settings }
             await meter.watch("切頁") { for i in 0..<9 { withAnimation { model.page = [.drive, .voice, .settings][i % 3] }; try? await Task.sleep(for: .seconds(0.6)) } }
             await meter.watch("進出下一層") { for to in [Layer.timing, .samples, .kinds, .about] { model.path = [to]; try? await Task.sleep(for: .seconds(0.7)); model.path = []; try? await Task.sleep(for: .seconds(0.7)) } }
+            meter.fixes(model)
             exit(0)
         }
     }

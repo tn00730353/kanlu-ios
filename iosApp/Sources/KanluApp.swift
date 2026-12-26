@@ -10,7 +10,12 @@ enum Page: Int { case drive, voice, settings }
 
     @Published private var version = 0
     @Published var page = Page.drive
-    @Published var path: [Layer] = []
+    /// 三個分頁各自走到哪一層
+    @Published var paths: [Page: [Layer]] = [:]
+    var path: [Layer] {
+        get { paths[page] ?? [] }
+        set { paths[page] = newValue }
+    }
     @Published var toast = ""
     private(set) var app: Driver!
     private let island = Island()
@@ -94,7 +99,7 @@ enum Page: Int { case drive, voice, settings }
 
     var body: some Scene {
         WindowGroup {
-            Root().environmentObject(model).preferredColorScheme(.dark).tint(Hud.accent)
+            Root().environmentObject(model).preferredColorScheme(.dark)
         }
         .onChange(of: phase) { _, now in
             model.visible = now == .active
@@ -107,69 +112,25 @@ struct Root: View {
     @EnvironmentObject private var model: Model
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            NavigationStack(path: $model.path) {
-                Group {
-                    switch model.page {
-                    case .drive: DriveView()
-                    case .voice: VoiceView()
-                    case .settings: SettingsView()
-                    }
-                }
-                .toolbar(.hidden, for: .navigationBar)
-                .navigationDestination(for: Layer.self) { $0.view }
-            }
-            if model.page != .drive || !model.path.isEmpty {
-                // 內容捲到底部導覽後方時淡出
-                LinearGradient(colors: [Hud.base.opacity(0), Hud.base.opacity(0.5), Hud.base.opacity(0.88)], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 130).ignoresSafeArea().allowsHitTesting(false)
-            }
-            Dock().padding(.horizontal, 16).padding(.bottom, 4)
+        TabView(selection: $model.page) {
+            Tab("行駛", systemImage: "gauge.with.dots.needle.67percent", value: Page.drive) { stack(.drive) { DriveView() } }
+            Tab("播報", systemImage: "speaker.wave.2.fill", value: Page.voice) { stack(.voice) { VoiceView() } }
+            Tab("設定", systemImage: "gearshape.fill", value: Page.settings) { stack(.settings) { SettingsView() } }
         }
+        .tint(Color(hex: DriveView.tones[min(max(Int(model.settings.color), 0), DriveView.tones.count - 1)]))
         .overlay(alignment: .bottom) {
             if !model.toast.isEmpty {
                 Text(model.toast).font(.system(size: 15, weight: .medium)).foregroundStyle(Hud.text).multilineTextAlignment(.center)
-                    .padding(.horizontal, 18).padding(.vertical, 11).glassEffect(.regular, in: .capsule).padding(.horizontal, 24).padding(.bottom, 82)
+                    .padding(.horizontal, 18).padding(.vertical, 11).glassEffect(.regular, in: .capsule).padding(.horizontal, 24).padding(.bottom, 72)
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
         }
         .animation(.snappy, value: model.toast)
-        .ignoresSafeArea(.keyboard)
-    }
-}
-
-/// 底部導覽；偵測中旁邊分出停止鈕
-private struct Dock: View {
-    @EnvironmentObject private var model: Model
-    @Namespace private var space
-
-    var body: some View {
-        let running = model.drive.running && model.page == .drive
-        GlassEffectContainer(spacing: 20) {
-            HStack(spacing: 12) {
-                Segments(names: ["行駛", "播報", "設定"], pick: Binding(get: { model.page.rawValue }, set: go), height: 50, again: { model.path = [] })
-                    .padding(4)
-                    .pane(.capsule)
-                    .glassEffectID("bar", in: space)
-                if running {
-                    Button { model.app.stop() } label: {
-                        RoundedRectangle(cornerRadius: 5).fill(.white).frame(width: 20, height: 20).frame(width: 58, height: 58).contentShape(.circle)
-                    }
-                    .buttonStyle(.plain)
-                    .pane(.circle, touch: true)
-                    .glassEffectID("stop", in: space)
-                    .accessibilityLabel("停止")
-                }
-            }
-        }
-        .animation(.spring(duration: 0.45, bounce: 0.2), value: running)
-        .frame(maxWidth: 480)
     }
 
-    private func go(_ i: Int) {
-        withAnimation(.easeOut(duration: 0.22)) {
-            model.path = []
-            model.page = Page(rawValue: i) ?? .drive
+    private func stack(_ page: Page, @ViewBuilder _ root: () -> some View) -> some View {
+        NavigationStack(path: Binding(get: { model.paths[page] ?? [] }, set: { model.paths[page] = $0 })) {
+            root().navigationDestination(for: Layer.self) { $0.view }
         }
     }
 }

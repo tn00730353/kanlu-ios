@@ -9,9 +9,8 @@ struct DriveView: View {
 
     var body: some View {
         let d = model.drive
-        let asleep = phase == .background || !model.path.isEmpty
+        let asleep = phase == .background || model.page != .drive || !(model.paths[.drive] ?? []).isEmpty
         VStack(spacing: 0) {
-            Header(title: "看路") { if model.settings.voice == 2 { Text("靜音").font(.system(size: 13, weight: .bold)).foregroundStyle(Hud.amber) } }
             ZStack(alignment: .top) {
                 Color.clear
                 if d.running {
@@ -21,12 +20,22 @@ struct DriveView: View {
             }
             .frame(maxHeight: .infinity)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { stage = $0 }
-            card(d).padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 78)
+            card(d).padding(.horizontal, 16).padding(.vertical, 8)
         }
         .background {
-            if !asleep {
-                Wind(speed: Double(d.running ? d.speed ?? 0 : 0), tone: tone(d), shape: RoadShape(size: stage.size), origin: stage.origin, lanes: d.hasLanes).ignoresSafeArea()
-            } else { Hud.base.ignoresSafeArea() }
+            Wind(speed: Double(d.running ? d.speed ?? 0 : 0), tone: tone(d), shape: RoadShape(size: stage.size), origin: stage.origin, lanes: d.hasLanes, paused: asleep).ignoresSafeArea()
+        }
+        .navigationTitle("看路")
+        .toolbarTitleDisplayMode(.inlineLarge)
+        .toolbar {
+            if model.settings.voice == 2 {
+                ToolbarItem(placement: .topBarTrailing) { Button("靜音中", systemImage: "speaker.slash.fill") { model.path = [.manner] } }
+            }
+            if d.running {
+                ToolbarItem(placement: .topBarTrailing) { Button { model.app.stop() } label: { Label("停止", systemImage: "stop.fill").labelStyle(.titleAndIcon).fontWeight(.semibold) } }
+            }
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
+            ToolbarItem(placement: .topBarTrailing) { ModePill() }
         }
     }
 
@@ -38,12 +47,11 @@ struct DriveView: View {
 
     private var idle: some View {
         VStack(spacing: 0) {
-            Button { model.app.start() } label: { Text("開始").font(.system(size: 32, weight: .bold)).foregroundStyle(Hud.ink).frame(width: 180, height: 180).background(Hud.white, in: .circle) }
-                .buttonStyle(Press())
+            Button { model.app.start() } label: { Text("開始").font(.system(size: 32, weight: .bold)).foregroundStyle(Hud.text).frame(width: 180, height: 180).contentShape(.circle) }
+                .buttonStyle(.plain).glassEffect(.regular.tint(Color(hex: tone(model.drive), 0.28)).interactive(), in: .circle)
             Text(model.app.problem.isEmpty ? "按下開始偵測測速點" : model.app.problem).font(.system(size: 16)).foregroundStyle(Color(hex: 0xDFE5E8)).padding(.top, 38)
             if !model.app.problem.isEmpty {
-                Button { openSystem() } label: { Text("前往設定").font(.system(size: 15, weight: .bold)).foregroundStyle(Hud.text).frame(width: 124, height: 44).background(.white.opacity(0.14), in: .capsule) }
-                    .buttonStyle(Press()).padding(.top, 20)
+                Button("前往設定") { openSystem() }.buttonStyle(.glass).controlSize(.large).padding(.top, 20)
             }
         }
         .frame(maxWidth: .infinity)
@@ -51,14 +59,14 @@ struct DriveView: View {
 
     @ViewBuilder private func card(_ d: Drive) -> some View {
         let shape = RoundedRectangle(cornerRadius: 30, style: .continuous)
-        Group {
-            if d.running {
-                Button { model.path = [.ahead] } label: { Next(drive: d).contentShape(shape) }.buttonStyle(Press()).accessibilityHint("看前方的測速點")
-            } else { Summary() }
-        }
-        .padding(.horizontal, 18).padding(.top, 15).padding(.bottom, 13)
-        .frame(maxWidth: .infinity, minHeight: 124, alignment: .leading)
-        .pane(shape)
+        if d.running {
+            Button { model.path = [.ahead] } label: { face { Next(drive: d) }.contentShape(shape) }
+                .buttonStyle(.plain).glassEffect(.regular.interactive(), in: shape).accessibilityHint("看前方的測速點")
+        } else { face { Summary() }.glassEffect(.regular, in: shape) }
+    }
+
+    private func face(@ViewBuilder _ content: () -> some View) -> some View {
+        content().padding(.horizontal, 18).padding(.top, 15).padding(.bottom, 13).frame(maxWidth: .infinity, minHeight: 124, alignment: .leading)
     }
 }
 
@@ -108,7 +116,7 @@ private struct Next: View {
                 }
             }
             .frame(minHeight: 50)
-            Progress(part: 1 - Double(drive.meters) / 1000, color: drive.tone, height: 4).opacity(drive.meters > 0 ? 1 : 0).padding(.top, 9)
+            ProgressView(value: min(max(1 - Double(drive.meters) / 1000, 0), 1)).tint(drive.tone).opacity(drive.meters > 0 ? 1 : 0).padding(.top, 9)
             HStack {
                 Text(foot.0)
                 Spacer()
@@ -162,31 +170,26 @@ struct AheadPage: View {
 
     var body: some View {
         Sheet(title: "前方") {
-            if spots.isEmpty { Text(model.engine.hasFix ? "這條路往前沒有測速點" : "等待定位").font(.system(size: 16)).foregroundStyle(Hud.sub).padding(.top, 12) }
             ForEach(spots) { spot in
-                Button { picked = spot } label: { row(spot) }.buttonStyle(Press())
+                Button { picked = spot } label: { row(spot) }
             }
         }
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("標記測速點") { model.engine.hasFix ? marking = true : model.say("尚未定位") } } }
+        .overlay { if spots.isEmpty { ContentUnavailableView(model.engine.hasFix ? "這條路往前沒有測速點" : "等待定位", systemImage: model.engine.hasFix ? "checkmark.circle" : "location") } }
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { MarkButton(open: $marking) } }
         .task {
             while !Task.isCancelled {
                 look()
                 try? await Task.sleep(for: .seconds(2))
             }
         }
-        .sheet(item: $picked) { spot in
-            Popup {
-                Text(spot.titles.joined(separator: "、")).font(.system(size: 20, weight: .bold)).foregroundStyle(Hud.text)
-                if !spot.address.isEmpty { Text(spot.address).font(.system(size: 15)).foregroundStyle(Hud.sub).padding(.top, 6) }
-                Primary(label: "這裡不再提醒") {
-                    model.touch { model.engine.points.mute(cameras: spot.cameras) }
-                    picked = nil
-                    look()
-                    model.say("已關閉，可在設定的「標記的測速點」恢復")
-                }
-                .padding(.top, 18)
+        .alert(picked?.titles.joined(separator: "、") ?? "", isPresented: Binding(get: { picked != nil }, set: { if !$0 { picked = nil } }), presenting: picked) { spot in
+            Button("這裡不再提醒") {
+                model.touch { model.engine.points.mute(cameras: spot.cameras) }
+                look()
+                model.say("已關閉，可在設定的「標記的測速點」恢復")
             }
-        }
+            Button("取消", role: .cancel) {}
+        } message: { Text($0.address) }
         .sheet(isPresented: $marking) { MarkBox() }
     }
 
@@ -197,57 +200,38 @@ struct AheadPage: View {
     }
 
     private func row(_ spot: Spot) -> some View {
-        let first = spot.id == 0, last = spot.id == spots.count - 1
-        let color = first && spot.meters <= 300 ? Hud.amber : Hud.silver
         let main = spot.main
         let others = spot.titles.filter { $0 != main.sign.title }
         let limit = CamInfo.companion.limitText(limit: main.mainLimit, slow: main.slowLimit, name: "速限")
         let far = Say.far(spot.meters)
         return HStack(alignment: .top, spacing: 12) {
+            SignTile(sign: main.sign)
             VStack(alignment: .leading, spacing: 2) {
-                Text(main.sign.title).font(.system(size: 19, weight: .bold)).foregroundStyle(Hud.text)
-                if !others.isEmpty { Text(others.joined(separator: "、")).foregroundStyle(Color(hex: 0xDFE5E8)) }
-                if !spot.address.isEmpty { Text(spot.address).foregroundStyle(Hud.sub).lineLimit(2) }
+                Text(main.sign.title).font(.headline).foregroundStyle(Hud.text)
+                if !others.isEmpty { Text(others.joined(separator: "、")).foregroundStyle(Hud.text) }
+                if !spot.address.isEmpty { Text(spot.address).lineLimit(2) }
                 let note = limit.isEmpty ? main.sign.note : limit
-                if !note.isEmpty { Text(note).foregroundStyle(Hud.sub) }
+                if !note.isEmpty { Text(note) }
             }
-            .font(.system(size: 15))
+            .font(.subheadline).foregroundStyle(Hud.sub)
             Spacer(minLength: 0)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(far.0).font(Hud.figure(31)).foregroundStyle(Hud.text)
-                Text(far.1).font(.system(size: 14)).foregroundStyle(Hud.sub)
+                Text(far.0).font(Hud.figure(28)).foregroundStyle(spot.id == 0 && spot.meters <= 300 ? Hud.amber : Hud.text)
+                Text(far.1).font(.footnote).foregroundStyle(Hud.sub)
             }
             .fixedSize()
         }
         .multilineTextAlignment(.leading)
-        .padding(.leading, 34).padding(.top, 8).padding(.bottom, 18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(alignment: .topLeading) {
-            Canvas { c, size in
-                func line(_ a: CGFloat, _ b: CGFloat, _ color: Color) { c.stroke(Path { $0.move(to: CGPoint(x: 11, y: a)); $0.addLine(to: CGPoint(x: 11, y: b)) }, with: .color(color), lineWidth: 3) }
-                if !first { line(0, 13, .white.opacity(0.24)) }
-                if !last { line(29, size.height, .white.opacity(0.24)) }
-                c.stroke(Path(ellipseIn: CGRect(x: 5, y: 15, width: 12, height: 12)), with: .color(color), lineWidth: 4)
-            }
-        }
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
     }
 }
 
-/// 由下方升起的小窗
-struct Popup<Content: View>: View {
-    @ViewBuilder var content: Content
-    @State private var height: CGFloat = 200
+struct MarkButton: View {
+    @EnvironmentObject private var model: Model
+    @Binding var open: Bool
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) { content }
-            .padding(.horizontal, 22).padding(.top, 30).padding(.bottom, 14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-            .presentationDetents([.height(height)])
-            .presentationDragIndicator(.visible)
-    }
+    var body: some View { Button("標記目前位置", systemImage: "plus") { if model.engine.hasFix { open = true } else { model.say("尚未定位") } } }
 }
 
 /// 標記目前位置：選種類與速限
@@ -258,17 +242,25 @@ struct MarkBox: View {
     @State private var limit = 50
 
     var body: some View {
-        Popup {
-            Text("標記測速點").font(.system(size: 20, weight: .bold)).foregroundStyle(Hud.text)
-            Segments(names: ["固定", "移動式", "闖紅燈", "科技"], pick: $kind).padding(3).background(.black.opacity(0.2), in: .capsule).padding(.top, 16)
-            Steps(name: "速限", note: "", values: [0] + Array(stride(from: 20, through: 110, by: 10)), value: $limit) { $0 == 0 ? "不明" : "\($0)" }.padding(.top, 14)
-            Primary(label: "標記") {
-                let done = model.engine.mark(kind: [CamKind.fixed, .mobile, .redSpeed, .tech][kind], limit: Int32(limit))
-                model.touch {}
-                model.say(done ? "已標記" : "標記失敗，定位中斷")
-                dismiss()
+        NavigationStack {
+            Form {
+                Choice(name: "種類", options: ["固定", "移動式", "闖紅燈", "科技"], pick: $kind)
+                Steps(name: "速限", note: "", values: [0] + Array(stride(from: 20, through: 110, by: 10)), value: $limit) { $0 == 0 ? "不明" : "\($0)" }
             }
-            .padding(.top, 18)
+            .scrollContentBackground(.hidden)
+            .navigationTitle("標記測速點").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消", systemImage: "xmark") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("標記", action: mark) }
+            }
         }
+        .presentationDetents([.height(300)])
+    }
+
+    private func mark() {
+        let done = model.engine.mark(kind: [CamKind.fixed, .mobile, .redSpeed, .tech][kind], limit: Int32(limit))
+        model.touch {}
+        model.say(done ? "已標記" : "標記失敗，定位中斷")
+        dismiss()
     }
 }

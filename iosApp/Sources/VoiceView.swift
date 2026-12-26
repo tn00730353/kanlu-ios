@@ -9,37 +9,36 @@ struct VoiceView: View {
 
     var body: some View {
         let o = model.settings
-        VStack(spacing: 0) {
-            Header(title: "播報") { EmptyView() }
-            ScrollView {
-                VStack(spacing: 0) {
-                    LazyVGrid(columns: [GridItem(spacing: 10), GridItem()], spacing: 10) {
-                        ForEach(Array(Sounds.shared.SPEAKERS.enumerated()), id: \.offset) { i, s in speaker(s, i, i == Int(o.speaker)) }
+        Form {
+            Group {
+                Section("聲音") {
+                    ForEach(Array(Sounds.shared.SPEAKERS.enumerated()), id: \.offset) { i, s in
+                        Option(name: s.name, note: s.note, on: i == Int(o.speaker)) {
+                            model.touch { o.speaker = Int32(i) }
+                            model.listen(["dist_300", "fixed_40"])
+                        }
                     }
-                    .padding(.top, 6)
-                    HStack(spacing: 16) {
-                        Text("音量").font(.system(size: 17)).foregroundStyle(Hud.text)
-                        Segments(names: ["小", "中", "大", "最大"], pick: Binding(get: { Int(o.volume) }, set: { v in
-                            model.touch { o.volume = Int32(v) }
-                            model.listen(["sfx_detect", "dist_300", "fixed"])
-                        })).padding(3).background(.black.opacity(0.18), in: .capsule).overlay { Capsule().strokeBorder(.white.opacity(0.16), lineWidth: 0.8) }
-                    }
-                    .padding(.leading, 4).padding(.top, 18)
-                    VStack(spacing: 0) {
-                        Row(name: "提醒時機", now: o.stages.map { "\($0)" }.joined(separator: "、") + " 公尺", to: .timing)
-                        Row(name: "超速", now: (o.tolerance == 0 ? "一超過就提醒" : "超過 \(o.tolerance)") + (o.overRepeat == 0 ? "，只說一次" : "，\(o.overRepeat) 秒重複"), to: .over)
-                        Row(name: "通過時", now: passNames[min(max(Int(o.pass), 0), 3)], to: .pass)
-                        Row(name: "提示音", now: tones, to: .tones)
-                        Row(name: "提醒種類", now: kinds, to: .kinds)
-                        Row(name: "播報方式", now: manners[min(max(Int(o.voice), 0), 2)], to: .manner)
-                        Row(name: "試聽", to: .samples, last: true)
-                    }
-                    .padding(.top, 12)
+                    Choice(name: "音量", options: ["小", "中", "大", "最大"], pick: Binding(get: { Int(o.volume) }, set: { v in
+                        model.touch { o.volume = Int32(v) }
+                        model.listen(["sfx_detect", "dist_300", "fixed"])
+                    }))
+                    Row(name: "試聽", to: .samples)
                 }
-                .padding(.horizontal, 18).padding(.bottom, 110)
+                Section("提醒") {
+                    Row(name: "提醒時機", now: o.stages.map { "\($0)" }.joined(separator: "、") + " 公尺", to: .timing)
+                    Row(name: "超速", now: (o.tolerance == 0 ? "一超過就提醒" : "超過 \(o.tolerance)") + (o.overRepeat == 0 ? "，只說一次" : "，\(o.overRepeat) 秒重複"), to: .over)
+                    Row(name: "通過時", now: passNames[min(max(Int(o.pass), 0), 3)], to: .pass)
+                    Row(name: "提示音", now: tones, to: .tones)
+                    Row(name: "提醒種類", now: kinds, to: .kinds)
+                    Row(name: "播報方式", now: manners[min(max(Int(o.voice), 0), 2)], to: .manner)
+                }
             }
+            .listRowBackground(Hud.cell)
         }
-        .background { Night() }
+        .night()
+        .navigationTitle("播報")
+        .toolbarTitleDisplayMode(.inlineLarge)
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { ModePill() } }
     }
 
     private var tones: String {
@@ -50,31 +49,12 @@ struct VoiceView: View {
         let on = CamKind.entries.filter { model.settings.isOn(kind: $0) }.count
         return on == CamKind.entries.count ? "全部" : on == 0 ? "全部關閉" : "\(on) 種"
     }
-
-    private func speaker(_ s: Speaker, _ i: Int, _ on: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
-        return Button {
-            model.touch { model.settings.speaker = Int32(i) }
-            model.listen(["dist_300", "fixed_40"])
-        } label: {
-            VStack(alignment: .leading) {
-                Text(s.name).font(.system(size: 18, weight: .bold)).foregroundStyle(on ? Hud.ink : Hud.text)
-                Spacer(minLength: 0)
-                Text(s.note).font(.system(size: 14)).foregroundStyle(on ? Color(hex: 0x3A444A) : Hud.sub).lineLimit(2).multilineTextAlignment(.leading)
-            }
-            .padding(.horizontal, 16).padding(.vertical, 14)
-            .frame(maxWidth: .infinity, alignment: .leading).frame(height: 100)
-            .background { if on { shape.fill(Hud.white) } else { Color.clear.tile(shape) } }
-            .contentShape(shape)
-        }
-        .buttonStyle(Press())
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
 }
 
+/// 這一頁的設定機車與汽車各存一份
 private struct ModeCaption: View {
     @EnvironmentObject private var model: Model
-    var body: some View { Caption(text: model.settings.moto ? "機車模式的設定" : "汽車模式的設定") }
+    var body: some View { Text(model.settings.moto ? "機車模式的設定" : "汽車模式的設定") }
 }
 
 struct TimingPage: View {
@@ -83,29 +63,24 @@ struct TimingPage: View {
     var body: some View {
         let o = model.settings
         Sheet(title: "提醒時機") {
-            ModeCaption()
-            Cells {
+            Section {
                 VStack(alignment: .leading, spacing: 10) {
                     Named(name: "播報距離", note: "公尺；800 以上用於快速道路")
-                    HStack(spacing: 6) {
+                    LazyVGrid(columns: Array(repeating: GridItem(spacing: 8), count: 3), spacing: 8) {
                         ForEach(AlertOptions.companion.STAGES.map { Int(truncating: $0) }, id: \.self) { m in
-                            let on = o.stages.contains { Int(truncating: $0) == m }
-                            Button { model.touch { o.toggleStage(meters: Int32(m)) } } label: {
-                                Text("\(m)").font(.system(size: 15, weight: on ? .bold : .medium)).foregroundStyle(on ? Hud.ink : Hud.sub).lineLimit(1).minimumScaleFactor(0.7)
-                                    .frame(maxWidth: .infinity).frame(height: 44)
-                                    .background { if on { Capsule().fill(Hud.white) } else { Color.clear.tile(RoundedRectangle(cornerRadius: 14)) } }.contentShape(.rect)
-                            }
-                            .buttonStyle(Press()).accessibilityAddTraits(on ? .isSelected : [])
+                            Toggle(isOn: model.flag({ o.stages.contains { Int(truncating: $0) == m } }, { _ in o.toggleStage(meters: Int32(m)) })) { Text("\(m)").frame(maxWidth: .infinity) }
                         }
                     }
+                    .toggleStyle(.button).buttonStyle(.bordered).buttonBorderShape(.capsule)
                 }
+                .padding(.vertical, 4)
                 Choice(name: "播報內容", options: ["完整", "標準", "精簡"], pick: model.number({ o.detail }, { o.detail = $0 }))
                 Choice(name: "倒數提示音", note: "最後 150 公尺", options: ["關閉", "超速時", "一律"], pick: Binding(get: { Int(o.beep) }, set: { v in
                     model.touch { o.beep = Int32(v) }
                     if v > 0 { model.listen(Tone.beep.sample) }
                 }))
                 Switch(name: "區間均速", note: "每公里報一次", on: model.flag({ o.sectionReport }, { o.sectionReport = $0 }))
-            }
+            } header: { ModeCaption() }
         }
     }
 }
@@ -117,13 +92,12 @@ struct OverPage: View {
         let o = model.settings
         let gaps = [0, 5, 8, 15, 30]
         Sheet(title: "超速") {
-            ModeCaption()
-            Cells {
+            Section {
                 Steps(name: "寬容值", note: "km/h", values: Array(0...15), value: model.number({ o.tolerance }, { o.tolerance = $0 })) { $0 == 0 ? "0" : "+\($0)" }
                 Choice(name: "重複提醒", options: ["一次", "5 秒", "8 秒", "15 秒", "30 秒"], pick: Binding(get: { gaps.firstIndex(of: Int(o.overRepeat)) ?? 2 }, set: { v in model.touch { o.overRepeat = Int32(gaps[v]) } }))
                 Switch(name: "報車速", on: model.flag({ o.saySpeed }, { o.saySpeed = $0 }))
                 Steps(name: "車速上限", note: "不分路段", values: [0] + Array(stride(from: 40, through: 130, by: 5)), value: model.number({ o.cap }, { o.cap = $0 })) { $0 == 0 ? "關閉" : "\($0)" }
-            }
+            } header: { ModeCaption() }
         }
     }
 }
@@ -135,13 +109,12 @@ struct PassPage: View {
 
     var body: some View {
         Sheet(title: "通過時") {
-            ModeCaption()
-            Cells {
+            Section {
                 Choice(name: "通過測速點後", options: passNames, pick: Binding(get: { Int(model.settings.pass) }, set: { v in
                     model.touch { model.settings.pass = Int32(v) }
                     if v > 0 { model.listen(passClips(v)) }
                 }))
-            }
+            } header: { ModeCaption() }
         }
     }
 }
@@ -152,7 +125,7 @@ struct MannerPage: View {
     var body: some View {
         let o = model.settings
         Sheet(title: "播報方式") {
-            Cells {
+            Section {
                 Choice(name: "方式", options: manners, pick: model.number({ o.voice }, { o.voice = $0 }))
                 Choice(name: "語速", options: ["慢", "標準", "快"], pick: Binding(get: { Int(o.rate) }, set: { v in
                     model.touch { o.rate = Int32(v) }
@@ -171,7 +144,7 @@ struct KindsPage: View {
 
     var body: some View {
         Sheet(title: "提醒種類") {
-            Cells {
+            Section {
                 ForEach(list, id: \.0) { kind, note in
                     Switch(icon: Sign.companion.of(kind: kind), name: kind.label, note: note, on: model.flag({ model.settings.isOn(kind: kind) }, { model.settings.setOn(kind: kind, on: $0) }))
                 }
@@ -191,20 +164,14 @@ struct TonesPage: View {
 
     var body: some View {
         Sheet(title: "提示音") {
-            Cells {
+            Section {
                 ForEach(Tone.entries, id: \.key) { t in
                     Button { picking = Pick(id: t.label, tones: [t]) } label: {
-                        HStack {
-                            Named(name: t.label, note: t.note)
-                            Spacer()
-                            Text(Sounds.shared.STYLE_NAMES[Int(model.settings.tone(t: t))]).font(.system(size: 15, weight: .bold)).foregroundStyle(Hud.silver)
-                        }
-                        .contentShape(.rect)
+                        LabeledContent { Text(Sounds.shared.STYLE_NAMES[Int(model.settings.tone(t: t))]) } label: { Named(name: t.label, note: t.note) }.contentShape(.rect)
                     }
-                    .buttonStyle(Press())
                 }
             }
-            Chip(label: "全部套用同一款") { picking = Pick(id: "全部提示音", tones: Tone.entries) }
+            Section { Button("全部套用同一款") { picking = Pick(id: "全部提示音", tones: Tone.entries) } }
         }
         .sheet(item: $picking) { ToneBox(title: $0.id, tones: $0.tones) }
     }
@@ -220,29 +187,27 @@ private struct ToneBox: View {
     var body: some View {
         let now = Set(tones.map { Int(model.settings.tone(t: $0)) })
         let on = now.count == 1 ? now.first! : -1
-        Popup {
-            Text(title).font(.system(size: 20, weight: .bold)).foregroundStyle(Hud.text)
-            ForEach(Sounds.shared.GROUPS, id: \.first) { group in
-                Text(String(group.first ?? "")).font(.system(size: 13, weight: .bold)).foregroundStyle(Hud.sub).padding(.top, 14)
-                LazyVGrid(columns: Array(repeating: GridItem(spacing: 8), count: 4), spacing: 8) {
-                    ForEach((group.second as? [KotlinInt] ?? []).map { Int(truncating: $0) }, id: \.self) { i in cell(Sounds.shared.STYLE_NAMES[i], i, i == on) }
+        NavigationStack {
+            Form {
+                Section { cell("不發聲", Int(Sounds.shared.NONE), on) }
+                ForEach(Sounds.shared.GROUPS, id: \.first) { group in
+                    Section(String(group.first ?? "")) {
+                        ForEach((group.second as? [KotlinInt] ?? []).map { Int(truncating: $0) }, id: \.self) { i in cell(Sounds.shared.STYLE_NAMES[i], i, on) }
+                    }
                 }
-                .padding(.top, 8)
             }
-            cell("不發聲", Int(Sounds.shared.NONE), on == Int(Sounds.shared.NONE)).padding(.top, 16)
-            Primary(label: "完成") { dismiss() }.padding(.top, 18)
+            .scrollContentBackground(.hidden)
+            .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成", systemImage: "checkmark") { dismiss() } } }
         }
+        .presentationDetents([.medium, .large])
     }
 
-    private func cell(_ name: String, _ i: Int, _ on: Bool) -> some View {
-        Button {
+    private func cell(_ name: String, _ i: Int, _ on: Int) -> some View {
+        Option(name: name, on: i == on) {
             model.touch { tones.forEach { model.settings.setTone(t: $0, style: Int32(i)) } }
             model.listen(tones.count == 1 ? tones[0].sample : Tone.detect.sample + Tone.pass.sample)
-        } label: {
-            Text(name).font(.system(size: 15, weight: .bold)).foregroundStyle(on ? Hud.ink : Hud.text).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity).frame(height: 44)
-                .background { if on { Capsule().fill(Hud.white) } else { Color.clear.tile(RoundedRectangle(cornerRadius: 14)) } }.contentShape(.rect)
         }
-        .buttonStyle(Press()).accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
@@ -260,7 +225,7 @@ struct SamplesPage: View {
 
     var body: some View {
         Sheet(title: "試聽") {
-            Cells {
+            Group {
                 group("測速照相", "", [
                     Item(name: "固定式", clips: near("fixed_50"), sign: .fixed), Item(name: "闖紅燈測速", clips: near("redspeed_60"), sign: .redSpeed),
                     Item(name: "闖紅燈", clips: near("red"), sign: .red), Item(name: "移動式", clips: near("mobile_70"), sign: .mobile),
@@ -280,21 +245,20 @@ struct SamplesPage: View {
     }
 
     private func group(_ name: String, _ note: String, _ items: [Item]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Named(name: name, note: note)
-            LazyVGrid(columns: Array(repeating: GridItem(spacing: 6), count: 4), spacing: 6) {
+        Section(note.isEmpty ? name : "\(name)（\(note)）") {
+            LazyVGrid(columns: Array(repeating: GridItem(spacing: 8), count: 3), spacing: 8) {
                 ForEach(items.indices, id: \.self) { i in
                     Button { model.listen(items[i].clips) } label: {
-                        VStack(spacing: 4) {
+                        VStack(spacing: 5) {
                             if let sign = items[i].sign { Image(sign.icon).resizable().scaledToFit().foregroundStyle(Color(argb: sign.color)).frame(width: 24, height: 24) }
-                            Text(items[i].name).font(.system(size: items[i].sign == nil ? 14 : 13, weight: .bold)).foregroundStyle(Hud.text).lineLimit(1).minimumScaleFactor(0.7)
+                            Text(items[i].name).font(.subheadline).foregroundStyle(Hud.text).lineLimit(1).minimumScaleFactor(0.7)
                         }
-                        .padding(.horizontal, 3).frame(maxWidth: .infinity).frame(height: items[i].sign == nil ? 44 : 68)
-                        .tile(RoundedRectangle(cornerRadius: 14)).contentShape(.rect)
+                        .frame(maxWidth: .infinity, minHeight: items[i].sign == nil ? 28 : 54)
                     }
-                    .buttonStyle(Press())
                 }
             }
+            .buttonStyle(.bordered).buttonBorderShape(.roundedRectangle(radius: 16))
+            .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
         }
     }
 }

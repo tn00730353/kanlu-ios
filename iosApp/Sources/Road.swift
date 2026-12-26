@@ -74,7 +74,7 @@ struct RoadCanvas: View {
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 60, paused: paused)) { clock in
+        TimelineView(.animation(paused: paused)) { clock in
             Canvas { context, size in
                 _ = clock.date
                 let now = ProcessInfo.processInfo.systemUptime

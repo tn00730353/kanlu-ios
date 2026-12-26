@@ -13,6 +13,8 @@ struct Wind: UIViewRepresentable {
     /// 行駛頁中央區塊在螢幕上的位置
     var origin: CGPoint
     var lanes: Bool
+    /// 看不到時停在最後一格
+    var paused: Bool
 
     func makeCoordinator() -> Painter { Painter() }
 
@@ -22,7 +24,7 @@ struct Wind: UIViewRepresentable {
         view.isOpaque = true
         view.backgroundColor = UIColor(Hud.base)
         view.clearColor = MTLClearColor(red: 0.05, green: 0.067, blue: 0.078, alpha: 1)
-        view.preferredFramesPerSecond = 60
+        view.preferredFramesPerSecond = 120
         view.delegate = context.coordinator
         view.isUserInteractionEnabled = false
         view.isAccessibilityElement = false
@@ -31,8 +33,7 @@ struct Wind: UIViewRepresentable {
 
     func updateUIView(_ view: MTKView, context: Context) {
         context.coordinator.want = self
-        // 靜止時飄得慢，不必每格都畫
-        view.preferredFramesPerSecond = speed > 2 ? 60 : 30
+        if view.isPaused != paused { view.isPaused = paused }
     }
 
     static func dismantleUIView(_ view: MTKView, coordinator: Painter) { view.isPaused = true }
