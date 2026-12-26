@@ -89,7 +89,7 @@ struct TimingPage: View {
                         ForEach(AlertOptions.companion.STAGES.map { Int(truncating: $0) }, id: \.self) { m in
                             let on = o.stages.contains { Int(truncating: $0) == m }
                             Button { model.touch { o.toggleStage(meters: Int32(m)) } } label: {
-                                Text("\(m)").font(.system(size: 15, weight: on ? .bold : .medium)).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity).frame(height: 44)
+                                Text(verbatim: "\(m)").font(.system(size: 15, weight: on ? .bold : .medium)).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity).frame(height: 44)
                             }
                             .buttonStyle(Key(on: on, round: 22)).accessibilityAddTraits(on ? .isSelected : [])
                         }

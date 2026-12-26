@@ -48,8 +48,8 @@ struct DriveView: View {
 
     private var idle: some View {
         VStack(spacing: 0) {
-            Button { model.app.start() } label: { Text("開始").font(.system(size: 32, weight: .bold)).foregroundStyle(Hud.text).frame(width: 180, height: 180).contentShape(.circle) }
-                .buttonStyle(.plain).glassEffect(.regular.tint(Color(hex: tone(model.drive), 0.28)).interactive(), in: .circle)
+            Button { model.app.start() } label: { Text("開始").font(.system(size: 32, weight: .bold)).foregroundStyle(Hud.ink).frame(width: 180, height: 180).contentShape(.circle) }
+                .buttonStyle(.plain).glassEffect(.regular.tint(Hud.white).interactive(), in: .circle)
             Text(model.app.problem.isEmpty ? "按下開始偵測測速點" : model.app.problem).font(.system(size: 16)).foregroundStyle(Color(hex: 0xDFE5E8)).padding(.top, 38)
             if !model.app.problem.isEmpty {
                 Button("前往設定") { openSystem() }.buttonStyle(.glass).controlSize(.large).padding(.top, 20)
@@ -110,7 +110,7 @@ private struct Next: View {
                 Spacer(minLength: 8)
                 if drive.meters > 0 {
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text("\(drive.meters)").font(Hud.figure(42)).foregroundStyle(Hud.text).contentTransition(.numericText()).animation(.snappy, value: drive.meters)
+                        Text(verbatim: "\(drive.meters)").font(Hud.figure(42)).foregroundStyle(Hud.text).contentTransition(.numericText()).animation(.snappy, value: drive.meters)
                         Text("公尺").font(.system(size: 14)).foregroundStyle(Hud.sub)
                     }
                     .fixedSize()

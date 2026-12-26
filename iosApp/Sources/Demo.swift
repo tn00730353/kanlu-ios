@@ -108,6 +108,10 @@ import SwiftUI
         link.add(to: .main, forMode: .common)
         Task {
             try? await Task.sleep(for: .seconds(5))
+            if UserDefaults.standard.integer(forKey: "bench") == 2 {
+                await meter.watch("切頁") { for i in 1..<31 { withAnimation { model.page = [.drive, .voice, .settings][i % 3] }; try? await Task.sleep(for: .seconds(0.6)) } }
+                exit(0)
+            }
             await meter.measure("待命") {}
             for name in ["near", "walk", "wait"] { await meter.measure("行駛 \(name)") { Demo.show(name); model.touch {} } }
             await meter.watch("行駛 每秒更新") { for _ in 0..<4 { model.touch {}; try? await Task.sleep(for: .seconds(1)) } }
