@@ -11,7 +11,8 @@ xcrun simctl boot "$D"; xcrun simctl bootstatus "$D" -b > /dev/null
 xcrun simctl status_bar "$D" override --time 9:41 --batteryLevel 100 --batteryState charged
 xcrun simctl install "$D" "$APP" || exit 1
 xcrun simctl privacy "$D" grant location-always $ID
-shot() { sleep "${WAIT:-3}"; xcrun simctl io "$D" screenshot "$OUT/$1.png" > /dev/null 2>&1; l=$(xcrun simctl spawn "$D" launchctl list); [[ $l == *$ID* ]] || { echo "✗ $1 沒有在執行"; bad=1; }; }
+# 主機忙的時候畫面出來得慢；整片單色的截圖很小，等一下重拍
+shot() { sleep "${WAIT:-3}"; for i in 1 2 3 4 5 6 7 8; do xcrun simctl io "$D" screenshot "$OUT/$1.png" > /dev/null 2>&1; [ "$(stat -f %z "$OUT/$1.png")" -gt 220000 ] && break; [ $i = 8 ] && { echo "✗ $1 空白"; bad=1; }; sleep 5; done; l=$(xcrun simctl spawn "$D" launchctl list); [[ $l == *$ID* ]] || { echo "✗ $1 沒有在執行"; bad=1; }; }
 open() { xcrun simctl launch --terminate-running-process "$D" $ID "$@" > /dev/null; }
 open; WAIT=12 shot idle
 open -demo near -color 0; shot near
